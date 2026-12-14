@@ -1,0 +1,272 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\CreateStripeCheckoutSession;
+use App\Jobs\ProcessStripeWebhook;
+use App\Jobs\ReleaseExpiredReservations;
+use App\Models\Payment;
+use App\Models\PaymentEvent;
+use App\Models\User;
+use App\Services\ProcessStripeCapture;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Fixtures\CatalogRecords;
+use Tests\TestCase;
+
+class StripeWebhookTest extends TestCase
+{
+    use CatalogRecords, LazilyRefreshDatabase;
+
+    private const SIGNING_SECRET = 'whsec_checkout_test_fixture';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.stripe.secret' => 'sk_test_fixture',
+            'services.stripe.webhook_secret' => self::SIGNING_SECRET,
+        ]);
+    }
+
+    public function test_a_signed_test_mode_capture_confirms_once_and_marks_reserved_keys_sold(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+        Queue::fake([ProcessStripeWebhook::class]);
+
+        $event = $this->capture($payment, 'evt_first', 'pi_test_first');
+        $this->sendEvent($event)->assertNoContent();
+
+        Queue::assertPushed(ProcessStripeWebhook::class, fn ($job) => $job->eventId === PaymentEvent::sole()->id);
+        $inbox = PaymentEvent::sole();
+        $this->assertSame('received', $inbox->status);
+        $this->assertStringNotContainsString('pi_test_first', $inbox->getRawOriginal('payload'));
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'pending']);
+
+        $job = new ProcessStripeWebhook($inbox->id);
+        $job->handle(app(ProcessStripeCapture::class));
+        $order = $payment->order()->firstOrFail();
+        $orderUpdatedAt = $order->updated_at;
+        $item = $order->items()->sole();
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id, 'status' => 'confirmed', 'confirmed_payment_id' => $payment->id,
+        ]);
+        $this->assertDatabaseHas('payments', [
+            'id' => $payment->id, 'status' => 'paid', 'provider_payment_id' => 'pi_test_first',
+        ]);
+        $this->assertDatabaseHas('product_keys', [
+            'order_item_id' => $item->id, 'status' => 'sold', 'reserved_until' => null,
+            'sold_at' => now()->toDateTimeString(),
+        ]);
+        $this->assertDatabaseHas('stripe_payment_captures', [
+            'stripe_intent_id' => 'pi_test_first', 'payment_id' => $payment->id, 'reconciliation_reason' => null,
+        ]);
+
+        $this->travel(1)->minute();
+        $this->sendEvent($event)->assertNoContent();
+        $job->handle(app(ProcessStripeCapture::class));
+        $this->assertDatabaseCount('payment_events', 1);
+        Queue::assertPushed(ProcessStripeWebhook::class, 1);
+
+        $this->sendEvent([...$event, 'id' => 'evt_redelivery_different_id'])->assertNoContent();
+        (new ProcessStripeWebhook(PaymentEvent::where('provider_event_id', 'evt_redelivery_different_id')->sole()->id))
+            ->handle(app(ProcessStripeCapture::class));
+        $this->assertDatabaseCount('stripe_payment_captures', 1);
+        $this->assertEquals($orderUpdatedAt, $order->fresh()->updated_at);
+        $this->assertDatabaseHas('payment_events', ['id' => $inbox->id, 'status' => 'processed', 'payment_id' => $payment->id]);
+
+        $this->getJson("/api/orders/{$order->id}/payments/{$payment->id}")->assertOk()
+            ->assertJsonPath('data.status', 'paid')->assertJsonPath('data.checkout_url', null);
+
+        $this->travel(15)->minutes();
+        (new ReleaseExpiredReservations)->handle();
+        $this->assertDatabaseHas('product_keys', ['order_item_id' => $item->id, 'status' => 'sold']);
+    }
+
+    public function test_invalid_stale_and_wrong_mode_signatures_or_events_are_refused(): void
+    {
+        $payment = $this->startPayment();
+        $event = $this->capture($payment);
+        $body = json_encode($event, JSON_THROW_ON_ERROR);
+        $valid = $this->signature($body, time());
+
+        $this->sendRaw($body, '')->assertStatus(400);
+        $this->sendRaw('null', $this->signature('null', time()))->assertStatus(400);
+        $this->sendRaw('{', $this->signature('{', time()))->assertStatus(400);
+        $this->sendRaw($body.' ', $valid)->assertStatus(400);
+        $this->sendRaw($body, $this->signature($body, time() - 301))->assertStatus(400);
+        $this->sendEvent([...$event, 'livemode' => true])->assertStatus(400);
+
+        $this->assertDatabaseCount('payment_events', 0);
+        $this->assertDatabaseCount('stripe_payment_captures', 0);
+    }
+
+    #[TestWith(['amount_mismatch', ['amount_received' => 999]])]
+    #[TestWith(['currency_mismatch', ['currency' => 'usd']])]
+    #[TestWith(['unsupported_capture', ['capture_method' => 'manual']])]
+    public function test_invalid_captures_are_recorded_without_confirming(string $reason, array $fields): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+
+        $this->sendEvent($this->capture($payment, fields: $fields))->assertNoContent();
+
+        $this->assertDatabaseHas('stripe_payment_captures', [
+            'payment_id' => $payment->id, 'reconciliation_reason' => $reason,
+        ]);
+        $this->assertDatabaseHas('orders', [
+            'id' => $payment->order_id, 'status' => 'pending', 'confirmed_payment_id' => null,
+        ]);
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'review']);
+        $this->assertDatabaseHas('product_keys', ['status' => 'reserved']);
+    }
+
+    public function test_capture_at_the_reservation_deadline_is_recorded_as_late(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+
+        $this->travel(15)->minutes();
+        $this->sendEvent($this->capture($payment))->assertNoContent();
+
+        $this->assertDatabaseHas('stripe_payment_captures', [
+            'payment_id' => $payment->id, 'reconciliation_reason' => 'late_capture',
+        ]);
+        $this->assertDatabaseHas('orders', [
+            'id' => $payment->order_id, 'status' => 'pending', 'confirmed_payment_id' => null,
+        ]);
+    }
+
+    public function test_a_timely_capture_can_confirm_after_the_deadline_while_the_reservation_remains(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+        $event = $this->capture($payment);
+
+        $this->travel(16)->minutes();
+        $this->sendEvent($event)->assertNoContent();
+
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'confirmed']);
+        $this->assertDatabaseHas('stripe_payment_captures', ['payment_id' => $payment->id, 'reconciliation_reason' => null]);
+    }
+
+    public function test_a_timely_capture_with_released_stock_is_recorded_for_reconciliation(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+        $event = $this->capture($payment);
+
+        $this->travel(16)->minutes();
+        (new ReleaseExpiredReservations)->handle();
+        $this->sendEvent($event)->assertNoContent();
+
+        $this->assertDatabaseHas('stripe_payment_captures', [
+            'payment_id' => $payment->id, 'reconciliation_reason' => 'reservation_unavailable',
+        ]);
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'expired']);
+        $this->assertDatabaseHas('product_keys', ['status' => 'available', 'order_item_id' => null]);
+    }
+
+    public function test_missing_reservation_keys_prevent_confirmation_even_for_a_timely_capture(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+        DB::table('product_keys')->update(['reserved_until' => null]);
+
+        $this->sendEvent($this->capture($payment))->assertNoContent();
+
+        $this->assertDatabaseHas('stripe_payment_captures', [
+            'payment_id' => $payment->id, 'reconciliation_reason' => 'reservation_unavailable',
+        ]);
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'pending']);
+    }
+
+    public function test_only_the_first_eligible_payment_is_selected_and_additional_captures_are_recorded(): void
+    {
+        $this->freezeTime();
+        $winner = $this->startPayment();
+        $other = $winner->order->payments()->create([
+            'provider' => Payment::STRIPE,
+            'request_key' => (string) Str::uuid(),
+            'status' => 'ready',
+            'currency' => 'EUR',
+            'amount_minor' => 1000,
+        ]);
+
+        $this->sendEvent($this->capture($winner, 'evt_winner', 'pi_test_winner'))->assertNoContent();
+        $this->sendEvent($this->capture($other, 'evt_extra', 'pi_test_extra'))->assertNoContent();
+
+        $this->assertDatabaseHas('orders', ['id' => $winner->order_id, 'status' => 'confirmed', 'confirmed_payment_id' => $winner->id]);
+        $this->assertDatabaseHas('payments', ['id' => $winner->id, 'status' => 'paid']);
+        $this->assertDatabaseHas('payments', ['id' => $other->id, 'status' => 'review']);
+        $this->assertDatabaseHas('stripe_payment_captures', [
+            'payment_id' => $other->id, 'stripe_intent_id' => 'pi_test_extra', 'reconciliation_reason' => 'additional_capture',
+        ]);
+        $this->assertDatabaseCount('stripe_payment_captures', 2);
+    }
+
+    private function startPayment(): Payment
+    {
+        Queue::fake([CreateStripeCheckoutSession::class]);
+        $offer = $this->createOffer($this->createProduct('game'), $this->createSeller('shop'));
+        $this->addKey($offer);
+        $this->actingAs(User::factory()->create(), 'web');
+
+        $this->postJson('/api/cart/items', ['offer_id' => $offer, 'quantity' => 1])->assertOk();
+        $quote = $this->postJson('/api/checkout/quote')->assertOk()->json('data.quote_token');
+        $order = $this->postJson('/api/orders', ['quote_token' => $quote], ['Idempotency-Key' => 'stripe-test'])
+            ->assertCreated()->json('data.id');
+        $this->postJson("/api/orders/{$order}/payments")->assertAccepted();
+
+        return Payment::sole();
+    }
+
+    private function capture(Payment $payment, string $eventId = 'evt_fixture', string $intentId = 'pi_test_fixture', array $fields = []): array
+    {
+        return [
+            'id' => $eventId,
+            'object' => 'event',
+            'type' => 'payment_intent.succeeded',
+            'livemode' => false,
+            'created' => now()->timestamp,
+            'data' => ['object' => [
+                'id' => $intentId,
+                'object' => 'payment_intent',
+                'status' => 'succeeded',
+                'capture_method' => 'automatic',
+                'amount_received' => 1000,
+                'currency' => 'eur',
+                'metadata' => ['order_id' => (string) $payment->order_id, 'payment_ref' => $payment->request_key],
+                ...$fields,
+            ]],
+        ];
+    }
+
+    private function sendEvent(array $event): TestResponse
+    {
+        $body = json_encode($event, JSON_THROW_ON_ERROR);
+
+        return $this->sendRaw($body, $this->signature($body, time()));
+    }
+
+    private function sendRaw(string $body, string $signature): TestResponse
+    {
+        return $this->call('POST', '/api/webhooks/stripe', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => $signature,
+        ], content: $body);
+    }
+
+    private function signature(string $body, int $timestamp): string
+    {
+        return 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$body, self::SIGNING_SECRET);
+    }
+}

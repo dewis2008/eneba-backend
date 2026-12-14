@@ -16,7 +16,7 @@ class ProductKey extends Model
 
     protected function casts(): array
     {
-        return ['status' => ProductKeyStatus::class];
+        return ['status' => ProductKeyStatus::class, 'reserved_until' => 'immutable_datetime'];
     }
 
     // Count only available, unassigned keys as sellable stock //

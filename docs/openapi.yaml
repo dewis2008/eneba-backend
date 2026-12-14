@@ -138,3 +138,17 @@ paths:
           description: Payment status and, while ready and the order accepts payment, a Checkout URL.
         '404':
           description: The payment is unavailable under this buyer's order.
+  /api/webhooks/stripe:
+    post:
+      operationId: receiveStripeWebhook
+      summary: Verify and persist a Stripe webhook for queued processing.
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: The signed event was recorded or had already been received.
+        '400':
+          description: The signature, event format, or Stripe mode was invalid.

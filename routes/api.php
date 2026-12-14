@@ -13,6 +13,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductKeyController;
 use App\Http\Controllers\SellerOfferController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Models\Cart;
 use App\Models\Offer;
 use App\Models\Order;
@@ -33,6 +34,8 @@ Route::middleware('web')->group(function () {
 });
 
 Route::prefix('api')->group(function () {
+    Route::post('/webhooks/stripe', [StripeWebhookController::class, 'store']);
+
     // Expose the public catalog without requiring a session //
     Route::middleware('api')->group(function () {
         Route::get('/products', [CatalogController::class, 'index']);
