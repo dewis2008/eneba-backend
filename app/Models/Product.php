@@ -3,13 +3,17 @@
 namespace App\Models;
 
 use App\Support\CatalogFilters;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+#[Fillable(['name', 'slug', 'description', 'platform', 'region', 'edition', 'image_url', 'is_active'])]
 class Product extends Model
 {
+    protected $attributes = ['is_active' => true];
+
     protected function casts(): array
     {
         return ['is_active' => 'boolean'];

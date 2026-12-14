@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Resources\OfferResource;
+use App\Models\Offer;
+use App\Models\Product;
+use App\Models\Seller;
+use App\Support\CatalogFilters;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class SellerOfferController
+{
+    public function index(Request $request, Seller $seller): AnonymousResourceCollection
+    {
+        $filters = $request->validate([
+            ...CatalogFilters::RULES,
+            'product_id' => ['sometimes', 'integer', 'min:1'],
+            'status' => ['sometimes', 'required', Rule::in([Offer::DRAFT, Offer::ACTIVE, Offer::PAUSED, Offer::ARCHIVED])],
+        ]);
+
+        $offers = $seller->offers()->orderBy('id');
+
+        if (isset($filters['q'])) {
+            $offers->whereHas('product', fn (Builder $product) => $product->search($filters['q']));
+        }
+
+        foreach (['product_id', 'status'] as $field) {
+            if (isset($filters[$field])) {
+                $offers->where($field, $filters[$field]);
+            }
+        }
+
+        return OfferResource::collection($offers->paginate((int) ($filters['per_page'] ?? 20))->appends($filters));
+    }
+
+    public function store(Request $request, Seller $seller): OfferResource
+    {
+        $fields = $this->validated($request, creating: true);
+        $offer = $seller->offers()->make(Arr::except($fields, 'product_id'));
+        $offer->product()->associate($fields['product_id']);
+        $offer->save();
+
+        return new OfferResource($offer);
+    }
+
+    public function update(Request $request, Offer $offer): OfferResource
+    {
+        return DB::transaction(function () use ($request, $offer): OfferResource {
+            $record = Offer::lockForUpdate()->findOrFail($offer->id);
+            abort_if($record->status === Offer::ARCHIVED, 409, 'Archived offers cannot be updated.');
+
+            $record->update($this->validated($request, creating: false));
+
+            return new OfferResource($record);
+        }, attempts: 3);
+    }
+
+    public function destroy(Offer $offer): Response
+    {
+        Offer::whereKey($offer->id)->where('status', '!=', Offer::ARCHIVED)->update(['status' => Offer::ARCHIVED]);
+
+        return response()->noContent();
+    }
+
+    private function validated(Request $request, bool $creating): array
+    {
+        return $request->validate([
+            'seller_id' => ['missing'],
+            'product_id' => $creating ? ['required', 'integer', Rule::exists(Product::class, 'id')] : ['missing'],
+            'price_minor' => [$creating ? 'required' : 'sometimes', 'integer', 'min:0'],
+            'currency' => ['sometimes', 'required', 'regex:/\A[A-Z]{3}\z/'],
+            'status' => ['sometimes', 'required', Rule::in([Offer::DRAFT, Offer::ACTIVE, Offer::PAUSED])],
+        ]);
+    }
+}

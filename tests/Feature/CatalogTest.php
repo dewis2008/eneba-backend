@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\Fixtures\CatalogRecords;
 use Tests\TestCase;
@@ -76,6 +77,9 @@ class CatalogTest extends TestCase
         $this->createOffer($product, $north);
         $reservedOffer = $this->createOffer($product, $south);
         $this->addKey($reservedOffer, ['status' => 'reserved']);
+        $assignedOffer = $this->createOffer($product, $south);
+        $history = $this->createOrderHistory($assignedOffer, $south, User::factory()->create());
+        $this->addKey($assignedOffer, ['order_item_id' => $history['item'], 'status' => 'available']);
 
         $this->getJson('/api/products/game/offers')
             ->assertOk()
