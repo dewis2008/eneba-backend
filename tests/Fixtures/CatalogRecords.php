@@ -44,9 +44,9 @@ trait CatalogRecords
         ]);
     }
 
-    private function addKey(int $offer, array $attributes = []): void
+    private function addKey(int $offer, array $attributes = []): int
     {
-        DB::table('product_keys')->insert([
+        return DB::table('product_keys')->insertGetId([
             'offer_id' => $offer,
             'encrypted_key' => 'encrypted-fixture',
             'key_fingerprint' => hash('sha256', random_bytes(16), true),
