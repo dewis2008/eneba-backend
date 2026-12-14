@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\CloseStripeCheckoutSessions;
 use App\Jobs\ReleaseExpiredReservations;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -10,3 +11,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::job(new ReleaseExpiredReservations)->everyMinute();
+
+Schedule::job(new CloseStripeCheckoutSessions)->everyMinute();
