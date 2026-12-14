@@ -23,7 +23,7 @@ $request = Request::create("/api/admin/orders/{$order}/refunds", 'POST', server:
     'HTTP_ACCEPT' => 'application/json',
     'CONTENT_TYPE' => 'application/json',
     'HTTP_IDEMPOTENCY_KEY' => $key,
-], content: json_encode(['items' => [['order_item_id' => (int) $item, 'amount_minor' => 600]]], JSON_THROW_ON_ERROR));
+], content: json_encode(['items' => [['order_item_id' => (int) $item, 'amount_minor' => 450]]], JSON_THROW_ON_ERROR));
 
 $app->instance('request', $request);
 config(['services.stripe.secret' => 'sk_test_fixture']);

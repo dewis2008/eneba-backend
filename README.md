@@ -90,7 +90,7 @@ Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` for the same Stripe environm
 
 As the buyer, send `POST /api/orders/{order}/payments`, then poll `GET /api/orders/{order}/payments/{payment}` for a Checkout URL. Stripe's browser redirect is informational. The verified webhook confirms and fulfills the order, marks its reserved keys sold, and credits each seller's saved proceeds in the same transaction. Stripe sessions can outlast the 15-minute order reservation, so a scheduled job also closes sessions whose orders no longer accept payment.
 
-The `stripe_payment_captures` table records each Stripe PaymentIntent once. A populated `reconciliation_reason` flags a capture for manual review. This includes late or additional captures, mismatched totals or currencies, and captures for which the reservation had already been released.
+The `stripe_payment_captures` table records each Stripe PaymentIntent once. A populated `reconciliation_reason` flags an unused capture. Late and additional captures are queued for a full refund against their own PaymentIntent without changing seller balances. Other unused captures remain available for manual reconciliation.
 
 Each nonzero seller group posts one sale to the seller ledger. Earnings become available when fulfillment commits. For orders confirmed before this release, run `php artisan orders:fulfill-confirmed` to fulfill them and post their sales.
 
@@ -99,6 +99,8 @@ Each nonzero seller group posts one sale to the seller ledger. Earnings become a
 Verified administrators can issue a refund with `POST /api/admin/orders/{order}/refunds` and an `Idempotency-Key` header. Send each `order_item_id` with an optional `amount_minor`. Omitting the amount refunds the remaining buyer total on that line. A partial amount is allocated proportionally across the remaining line components and saved seller proceeds. Refund status is available at `GET /api/admin/orders/{order}/refunds/{refund}`.
 
 Subscribe the Stripe webhook to `refund.created`, `refund.updated`, and `refund.failed` alongside the payment events. Pending and successful refunds count against the captured amount. Successful refunds post seller debits, and a later Stripe failure posts a compensating credit. Sold keys remain linked to their original order items.
+
+The scheduler also runs `refunds:reverse-unused-captures` to pick up previously recorded late or additional captures. A refund with an unknown submission outcome continues to hold its amount. Once the Stripe retry window has passed, inspect the provider record before any resubmission.
 
 ## About Laravel
 

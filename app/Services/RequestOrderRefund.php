@@ -31,7 +31,7 @@ class RequestOrderRefund
                 'Only a fulfilled order with a captured Stripe payment can be refunded.',
             );
 
-            $refunds = Refund::where('payment_id', $payment->id);
+            $refunds = Refund::where('payment_id', $payment->id)->whereNull('stripe_payment_capture_id');
             $previous = (clone $refunds)->where('idempotency_key_hash', $keyHash)->first();
 
             if ($previous !== null) {

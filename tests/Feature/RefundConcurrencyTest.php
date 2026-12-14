@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\Refund;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 use Tests\Fixtures\RefundRecords;
 use Tests\TestCase;
@@ -18,13 +21,24 @@ class RefundConcurrencyTest extends TestCase
     {
         $this->beforeApplicationDestroyed(fn () => $this->truncateTablesForAllConnections());
         $fixture = $this->refundableOrder();
+        $first = OrderItem::findOrFail($fixture['item']);
+        $first->update(['unit_price_minor' => 500, 'commission_minor' => 50, 'seller_proceeds_minor' => 450]);
+        $second = $first->replicate();
+        $second->offer_id = $this->createOffer($this->createProduct('another-game'), $first->seller_id);
+        $second->save();
+        // A pre-existing payment-level refund uses capacity without reducing either line.
+        Refund::create([
+            'payment_id' => $fixture['payment']->id, 'order_id' => $fixture['order'], 'request_key' => (string) Str::uuid(),
+            'status' => 'succeeded', 'amount_minor' => 200,
+        ]);
+
         $admin = User::factory()->create(['is_admin' => true]);
         $workers = [];
 
-        foreach (['refund-one', 'refund-two'] as $key) {
+        foreach (['refund-one' => $first->id, 'refund-two' => $second->id] as $key => $item) {
             $workers[] = new Process([
                 PHP_BINARY, base_path('tests/Fixtures/refund-request.php'),
-                (string) $admin->id, (string) $fixture['order'], (string) $fixture['item'], $key,
+                (string) $admin->id, (string) $fixture['order'], (string) $item, $key,
             ], base_path(), [
                 'APP_ENV' => 'testing',
                 'DB_DATABASE' => DB::connection()->getDatabaseName(),
@@ -67,7 +81,7 @@ class RefundConcurrencyTest extends TestCase
             }
         }
 
-        $this->assertDatabaseCount('refunds', 1);
-        $this->assertDatabaseHas('refunds', ['amount_minor' => 600, 'status' => 'pending']);
+        $this->assertDatabaseCount('refunds', 2);
+        $this->assertDatabaseHas('refunds', ['amount_minor' => 450, 'status' => 'pending']);
     }
 }

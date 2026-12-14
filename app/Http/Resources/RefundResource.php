@@ -14,6 +14,8 @@ class RefundResource extends JsonResource
     {
         return [
             ...$this->only(['id', 'order_id', 'payment_id', 'amount_minor', 'reason']),
+            'kind' => $this->stripe_payment_capture_id === null ? 'order_items' : 'unused_capture',
+            'currency' => $this->currency(),
             'status' => $this->status->value,
             'refunded_at' => $this->refunded_at?->toISOString(),
             'items' => $this->items->sortBy('id')->values()->map(fn (RefundItem $item) => $item->only([

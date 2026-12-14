@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'payment_id', 'order_id', 'provider_refund_id', 'request_key', 'status', 'amount_minor', 'reason',
-    'refunded_at', 'idempotency_key_hash', 'request_hash', 'submission_started_at',
+    'refunded_at', 'idempotency_key_hash', 'request_hash', 'submission_started_at', 'stripe_payment_capture_id',
 ])]
 #[Hidden(['request_key', 'idempotency_key_hash', 'request_hash', 'submission_started_at'])]
 class Refund extends Model
@@ -28,6 +28,21 @@ class Refund extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    public function stripeCapture(): BelongsTo
+    {
+        return $this->belongsTo(StripePaymentCapture::class, 'stripe_payment_capture_id');
+    }
+
+    public function stripeIntentId(): string
+    {
+        return $this->stripeCapture?->stripe_intent_id ?? $this->payment->provider_payment_id;
+    }
+
+    public function currency(): string
+    {
+        return $this->stripeCapture?->currency ?? $this->payment->currency;
     }
 
     public function items(): HasMany

@@ -16,15 +16,17 @@ class ApplyStripeRefund
             $payment = Payment::lockForUpdate()->findOrFail($refund->payment_id);
             $refund = Refund::lockForUpdate()->findOrFail($refund->id);
             $providerId = $snapshot['id'] ?? null;
+            $refund->setRelation('payment', $payment);
+            $currency = $refund->currency();
             $state = is_string($snapshot['status'] ?? null) ? RefundStatus::fromStripe($snapshot['status']) : null;
 
             if (($snapshot['object'] ?? null) !== 'refund'
                 || ! is_string($providerId) || ! preg_match('/\Are_[A-Za-z0-9_]{1,188}\z/', $providerId)
                 || ($refund->provider_refund_id !== null && $refund->provider_refund_id !== $providerId)
-                || ($snapshot['payment_intent'] ?? null) !== $payment->provider_payment_id
+                || ($snapshot['payment_intent'] ?? null) !== $refund->stripeIntentId()
                 || ($snapshot['metadata']['refund_ref'] ?? null) !== $refund->request_key
                 || ($snapshot['amount'] ?? null) !== $refund->amount_minor
-                || ($snapshot['currency'] ?? null) !== strtolower($payment->currency)
+                || ($snapshot['currency'] ?? null) !== strtolower($currency)
                 || $state === null) {
                 return false;
             }
@@ -41,10 +43,14 @@ class ApplyStripeRefund
                 'refunded_at' => $state === RefundStatus::Succeeded ? $occurredAt : null,
             ]);
 
+            if ($refund->stripe_payment_capture_id !== null) {
+                return true;
+            }
+
             if ($state === RefundStatus::Succeeded) {
-                $this->postLedgerAdjustment($refund, $payment->currency, $occurredAt, reversal: false);
+                $this->postLedgerAdjustment($refund, $currency, $occurredAt, reversal: false);
             } elseif ($wasSuccessful) {
-                $this->postLedgerAdjustment($refund, $payment->currency, $occurredAt, reversal: true);
+                $this->postLedgerAdjustment($refund, $currency, $occurredAt, reversal: true);
             }
 
             return true;
