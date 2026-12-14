@@ -69,4 +69,4 @@ jobs:
         run: php artisan migrate --env=testing --force --no-interaction
 
       - name: Run tests
-        run: php artisan test --no-interaction
+        run: php artisan test
