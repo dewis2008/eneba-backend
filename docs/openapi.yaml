@@ -163,6 +163,87 @@ paths:
         '400':
           description: The signature, event format, or Stripe mode was invalid.
 
+  /api/admin/financial/{record}:
+    parameters:
+      - name: record
+        in: path
+        required: true
+        schema: { type: string, enum: [payments, events, captures, refunds, disputes, transfers, audits] }
+    get:
+      operationId: listFinancialRecords
+      summary: List financial records or audit entries as a verified administrator.
+      parameters:
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: payment_id
+          in: query
+          description: Limit events, captures, refunds, or disputes to this payment.
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Paginated records, newest first. Stored webhook bodies and checkout URLs are excluded.
+        '403':
+          description: A verified administrator is required.
+  /api/admin/financial/{record}/{id}:
+    parameters:
+      - name: record
+        in: path
+        required: true
+        schema: { type: string, enum: [payments, events, captures, refunds, disputes, transfers, audits] }
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: showFinancialRecord
+      summary: Inspect a financial record as a verified administrator.
+      responses:
+        '200':
+          description: The record with local links and provider references.
+        '403':
+          description: A verified administrator is required.
+        '404':
+          description: The record does not exist.
+  /api/admin/financial/payments/{payment}/ledger:
+    parameters:
+      - name: payment
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: tracePaymentLedger
+      summary: Trace a confirmed payment to the seller ledger entries for its order.
+      parameters:
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated sale and adjustment entries linked to seller orders paid by this payment.
+        '403':
+          description: A verified administrator is required.
+        '404':
+          description: The payment does not exist.
+  /api/admin/financial/events/{event}/replay:
+    parameters:
+      - name: event
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: replayFinancialEvent
+      summary: Audit and enqueue the stored signed Stripe event for replay.
+      responses:
+        '202':
+          description: The event was queued. An already processed event has no further financial effect.
+        '403':
+          description: A verified administrator is required.
+        '404':
+          description: The event does not exist.
+        '409':
+          description: The event has no replayable Stripe payload.
+
   /api/sellers/{seller}/connect:
     parameters:
       - name: seller

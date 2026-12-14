@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Reserve catalog management for administrators //
+        Gate::define('manage-finances', fn (User $user): bool => $user->is_admin);
         Gate::define('manage-catalog', fn (User $user): bool => $user->is_admin);
         // Send the reset link to the frontend with the token and email //
         ResetPassword::createUrlUsing(function (User $user, string $token): string {
