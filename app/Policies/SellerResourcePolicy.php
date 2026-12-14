@@ -16,9 +16,11 @@ class SellerResourcePolicy
             return Response::allow();
         }
 
-        $seller = $resource instanceof Seller ? $resource : $resource->seller;
+        $ownsSeller = $resource instanceof Seller
+            ? $user->id === $resource->owner_user_id
+            : $resource->seller()->where('owner_user_id', $user->id)->exists();
 
-        return $user->id === $seller->owner_user_id
+        return $ownsSeller
             ? Response::allow()
             : Response::denyAsNotFound();
     }

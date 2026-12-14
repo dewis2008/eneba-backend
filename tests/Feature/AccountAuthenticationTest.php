@@ -3,13 +3,19 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
-use Illuminate\Auth\Notifications\VerifyEmail;
+use App\Notifications\ResetPassword;
+use App\Notifications\VerifyEmail;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\Fluent\AssertableJson;
+use RuntimeException;
 use Tests\TestCase;
 
 class AccountAuthenticationTest extends TestCase
@@ -60,6 +66,42 @@ class AccountAuthenticationTest extends TestCase
         $this->assertDatabaseCount('users', 1);
         $this->assertGuest('web');
         Notification::assertNothingSent();
+    }
+
+    public function test_registration_hashes_the_exact_password_entered(): void
+    {
+        Notification::fake();
+        $password = Hash::make('sample-password');
+
+        $this->postJson('/api/register', [
+            'name' => 'New Buyer',
+            'email' => 'buyer@example.test',
+            'password' => $password,
+            'password_confirmation' => $password,
+        ])->assertCreated();
+
+        $user = User::where('email', 'buyer@example.test')->sole();
+        $this->assertTrue(Hash::check($password, $user->password));
+    }
+
+    public function test_registration_and_password_recovery_queue_email_delivery(): void
+    {
+        Queue::fake();
+
+        $this->postJson('/api/register', [
+            'name' => 'New Buyer',
+            'email' => 'buyer@example.test',
+            'password' => 'account-password',
+            'password_confirmation' => 'account-password',
+        ])->assertCreated();
+        $this->postJson('/api/forgot-password', ['email' => 'buyer@example.test'])->assertAccepted();
+
+        Queue::assertPushed(SendQueuedNotifications::class, function (SendQueuedNotifications $job): bool {
+            return $job->notification instanceof VerifyEmail && $job->afterCommit;
+        });
+        Queue::assertPushed(SendQueuedNotifications::class, function (SendQueuedNotifications $job): bool {
+            return $job->notification instanceof ResetPassword && $job->afterCommit && $job->shouldBeEncrypted;
+        });
     }
 
     public function test_a_signed_verification_link_confirms_the_email_without_starting_a_session(): void
@@ -175,11 +217,12 @@ class AccountAuthenticationTest extends TestCase
             $notification->toMail($user)->actionUrl,
         );
 
+        $password = Hash::make('replacement-password');
         $payload = [
             'email' => $user->email,
             'token' => $notification->token,
-            'password' => 'changed-password',
-            'password_confirmation' => 'changed-password',
+            'password' => $password,
+            'password_confirmation' => $password,
         ];
 
         $this->postJson('/api/reset-password', [...$payload, 'email' => $anotherUser->email])
@@ -188,7 +231,7 @@ class AccountAuthenticationTest extends TestCase
         $this->assertTrue(Hash::check('different-original', $anotherUser->fresh()->password));
 
         $this->postJson('/api/reset-password', $payload)->assertNoContent();
-        $this->assertTrue(Hash::check('changed-password', $user->fresh()->password));
+        $this->assertTrue(Hash::check($password, $user->fresh()->password));
 
         $this->postJson('/api/reset-password', $payload)
             ->assertUnprocessable()
@@ -207,5 +250,27 @@ class AccountAuthenticationTest extends TestCase
             ->assertExactJson($known->json());
 
         Notification::assertSentTimes(ResetPassword::class, 1);
+    }
+
+    public function test_an_interrupted_password_reset_keeps_the_old_password_and_can_be_retried(): void
+    {
+        $user = User::factory()->create(['password' => 'original-password']);
+        $payload = [
+            'email' => $user->email,
+            'token' => Password::createToken($user),
+            'password' => 'replacement-password',
+            'password_confirmation' => 'replacement-password',
+        ];
+        Event::listen(PasswordReset::class, function (): void {
+            throw new RuntimeException('Simulated reset failure.');
+        });
+
+        $this->postJson('/api/reset-password', $payload)->assertInternalServerError();
+        $this->assertTrue(Hash::check('original-password', $user->fresh()->password));
+
+        Event::fake([PasswordReset::class]);
+
+        $this->postJson('/api/reset-password', $payload)->assertNoContent();
+        $this->assertTrue(Hash::check('replacement-password', $user->fresh()->password));
     }
 }

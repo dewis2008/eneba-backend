@@ -41,8 +41,10 @@ class MarketplacePermissionsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('owner_user_id', $owner->id)
             ->assertJsonMissingPath('provider_account_id');
-        $this->getJson('/api/offers/'.$sales['offers'])->assertOk()->assertJsonPath('seller_id', $sales['sellers']);
-        $this->getJson('/api/seller-orders/'.$sales['seller-orders'])->assertOk()->assertJsonPath('seller_id', $sales['sellers']);
+        $this->getJson('/api/offers/'.$sales['offers'])->assertOk()
+            ->assertJsonPath('seller_id', $sales['sellers'])->assertJsonMissingPath('seller');
+        $this->getJson('/api/seller-orders/'.$sales['seller-orders'])->assertOk()
+            ->assertJsonPath('seller_id', $sales['sellers'])->assertJsonMissingPath('seller');
         $this->getJson('/api/carts/'.$purchases['carts'])->assertOk();
         $this->getJson('/api/orders/'.$purchases['orders'])->assertOk();
 
@@ -64,7 +66,8 @@ class MarketplacePermissionsTest extends TestCase
 
         foreach ([$first, $second] as $records) {
             foreach ($records as $resource => $id) {
-                $this->getJson("/api/{$resource}/{$id}")->assertOk()->assertJsonPath('id', $id);
+                $this->getJson("/api/{$resource}/{$id}")->assertOk()->assertJsonPath('id', $id)
+                    ->assertJsonMissingPath('seller');
             }
         }
     }
@@ -83,6 +86,7 @@ class MarketplacePermissionsTest extends TestCase
 
         foreach ($records as $resource => $id) {
             $this->getJson("/api/{$resource}/{$id}")->assertForbidden();
+            $this->getJson("/api/{$resource}/0")->assertForbidden();
         }
     }
 
