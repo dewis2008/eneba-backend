@@ -48,7 +48,7 @@ class CatalogController
         $filters = $request->validate([
             ...CatalogFilters::RULES,
             'seller' => ['sometimes', 'required', 'string', 'max:180'],
-            'currency' => ['sometimes', 'required', 'regex:/\A[A-Z]{3}\z/'],
+            'currency' => ['required_with:min_price_minor,max_price_minor', 'filled', 'regex:/\A[A-Z]{3}\z/'],
             'min_price_minor' => ['sometimes', 'integer', 'min:0'],
             'max_price_minor' => [
                 'sometimes', 'integer', 'min:0', Rule::when($request->has('min_price_minor'), 'gte:min_price_minor'),
@@ -75,11 +75,11 @@ class CatalogController
         }
 
         if (isset($filters['min_price_minor'])) {
-            $offers->where('price_minor', '>=', $filters['min_price_minor']);
+            $offers->where('price_minor', '>=', (int) $filters['min_price_minor']);
         }
 
         if (isset($filters['max_price_minor'])) {
-            $offers->where('price_minor', '<=', $filters['max_price_minor']);
+            $offers->where('price_minor', '<=', (int) $filters['max_price_minor']);
         }
 
         return PublicOfferResource::collection($offers->paginate((int) ($filters['per_page'] ?? 20))->appends($filters));

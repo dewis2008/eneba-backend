@@ -37,11 +37,20 @@ class CatalogManagementTest extends TestCase
         $this->getJson('/api/admin/products?status=archived')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/admin/products?status=pending')->assertUnprocessable()->assertJsonValidationErrors('status');
 
-        $seller = $this->postJson('/api/admin/sellers', [
-            'owner_user_id' => $owner->id,
+        $this->postJson('/api/admin/sellers', [
+            'owner_user_id' => true,
             'display_name' => 'New Shop',
             'slug' => 'new-shop',
-        ])->assertCreated()->assertJsonPath('data.status', 'pending')->json('data.id');
+        ])->assertUnprocessable()->assertJsonPath('errors.owner_user_id.0', 'The owner user id field must be an integer.');
+
+        $seller = $this->postJson('/api/admin/sellers', [
+            'owner_user_id' => (string) $owner->id,
+            'display_name' => 'New Shop',
+            'slug' => 'new-shop',
+        ])->assertCreated()
+            ->assertJsonPath('data.owner_user_id', $owner->id)
+            ->assertJsonPath('data.status', 'pending')
+            ->json('data.id');
 
         $this->patchJson("/api/admin/sellers/{$seller}", [
             'display_name' => 'Space Shop',
@@ -95,11 +104,15 @@ class CatalogManagementTest extends TestCase
         $this->signInAs($owner);
 
         $collection = "/api/sellers/{$seller}/offers";
-        $offer = $this->postJson($collection, ['product_id' => $product, 'price_minor' => 1250])
-            ->assertCreated()->assertJsonPath('data.seller_id', $seller)->assertJsonPath('data.status', 'draft')
+        $offer = $this->postJson($collection, ['product_id' => (string) $product, 'price_minor' => '1250'])
+            ->assertCreated()
+            ->assertJsonPath('data.seller_id', $seller)
+            ->assertJsonPath('data.product_id', $product)
+            ->assertJsonPath('data.price_minor', 1250)
+            ->assertJsonPath('data.status', 'draft')
             ->json('data.id');
 
-        $this->patchJson("/api/offers/{$offer}", ['status' => 'active', 'price_minor' => 1500])
+        $this->patchJson("/api/offers/{$offer}", ['status' => 'active', 'price_minor' => '1500'])
             ->assertOk()->assertJsonPath('data.price_minor', 1500)->assertJsonPath('data.status', 'active');
         $this->getJson($collection."?q=star&product_id={$product}&status=active&per_page=1")
             ->assertOk()->assertJsonPath('data.0.id', $offer)->assertJsonPath('meta.total', 1);
@@ -114,6 +127,25 @@ class CatalogManagementTest extends TestCase
         $this->assertDatabaseHas('offers', [
             'id' => $offer, 'seller_id' => $seller, 'product_id' => $product, 'price_minor' => 1500, 'status' => 'active',
         ]);
+    }
+
+    public function test_offer_writes_reject_booleans_in_integer_fields(): void
+    {
+        $owner = User::factory()->create();
+        $seller = $this->createSeller('west', ['owner_user_id' => $owner->id]);
+        $product = $this->createProduct('game');
+        $offer = $this->createOffer($product, $seller, ['price_minor' => 1000]);
+        $this->signInAs($owner);
+
+        $this->postJson("/api/sellers/{$seller}/offers", ['product_id' => true, 'price_minor' => true])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.product_id.0', 'The product id field must be an integer.')
+            ->assertJsonPath('errors.price_minor.0', 'The price minor field must be an integer.');
+        $this->patchJson("/api/offers/{$offer}", ['price_minor' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors('price_minor');
+
+        $this->assertDatabaseCount('offers', 1);
+        $this->assertDatabaseHas('offers', ['id' => $offer, 'price_minor' => 1000]);
     }
 
     public function test_buyers_other_seller_owners_and_nonowner_administrators_receive_404_for_offers_management(): void

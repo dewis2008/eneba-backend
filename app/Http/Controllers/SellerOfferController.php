@@ -45,7 +45,7 @@ class SellerOfferController
     {
         $fields = $this->validated($request, creating: true);
         $offer = $seller->offers()->make(Arr::except($fields, 'product_id'));
-        $offer->product()->associate($fields['product_id']);
+        $offer->product()->associate((int) $fields['product_id']);
         $offer->save();
 
         return new OfferResource($offer);
@@ -72,12 +72,21 @@ class SellerOfferController
 
     private function validated(Request $request, bool $creating): array
     {
-        return $request->validate([
+        $productIdRule = is_string($request->input('product_id')) ? 'integer' : 'integer:strict';
+        $priceRule = is_string($request->input('price_minor')) ? 'integer' : 'integer:strict';
+
+        $fields = $request->validate([
             'seller_id' => ['missing'],
-            'product_id' => $creating ? ['required', 'integer', Rule::exists(Product::class, 'id')] : ['missing'],
-            'price_minor' => [$creating ? 'required' : 'sometimes', 'integer', 'min:0'],
+            'product_id' => $creating ? ['required', $productIdRule, Rule::exists(Product::class, 'id')] : ['missing'],
+            'price_minor' => [$creating ? 'required' : 'sometimes', $priceRule, 'min:0'],
             'currency' => ['sometimes', 'required', 'regex:/\A[A-Z]{3}\z/'],
             'status' => ['sometimes', 'required', Rule::enum(OfferStatus::class)->only([OfferStatus::Draft, OfferStatus::Active, OfferStatus::Paused])],
         ]);
+
+        if (isset($fields['price_minor'])) {
+            $fields['price_minor'] = (int) $fields['price_minor'];
+        }
+
+        return $fields;
     }
 }

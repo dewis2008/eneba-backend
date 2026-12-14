@@ -63,15 +63,16 @@ class SellerController
     private function saveSeller(Request $request, Seller $seller): SellerResource
     {
         $required = $seller->exists ? ['sometimes', 'required'] : ['required'];
+        $ownerIdRule = is_string($request->input('owner_user_id')) ? 'integer' : 'integer:strict';
         $fields = $request->validate([
-            'owner_user_id' => $seller->exists ? ['missing'] : ['required', 'integer', Rule::exists(User::class, 'id')],
+            'owner_user_id' => $seller->exists ? ['missing'] : ['required', $ownerIdRule, Rule::exists(User::class, 'id')],
             'display_name' => [...$required, 'string', 'max:150'],
             'slug' => [...$required, 'alpha_dash:ascii', 'lowercase', 'max:180', Rule::unique(Seller::class)->ignore($seller->id)],
             'status' => ['sometimes', 'required', Rule::enum(SellerStatus::class)->only([SellerStatus::Pending, SellerStatus::Active, SellerStatus::Suspended])],
         ]);
 
         if (! $seller->exists) {
-            $seller->owner_user_id = $fields['owner_user_id'];
+            $seller->owner_user_id = (int) $fields['owner_user_id'];
         }
 
         try {

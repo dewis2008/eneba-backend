@@ -55,6 +55,17 @@ class CatalogTest extends TestCase
         }
     }
 
+    public function test_product_search_matches_literal_percent_signs_and_underscores(): void
+    {
+        $product = $this->createProduct('space_game', ['name' => '100% Orange!']);
+        $this->createProduct('space-game', ['name' => '100X Orange!']);
+
+        foreach (['100% orange!', 'space_game'] as $term) {
+            $this->getJson('/api/products?q='.rawurlencode($term))
+                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $product);
+        }
+    }
+
     public function test_public_offers_include_multiple_sellers_and_exclude_unavailable_offers(): void
     {
         $product = $this->createProduct('game');
@@ -104,7 +115,41 @@ class CatalogTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $northOffer);
         $this->getJson('/api/products/game/offers?currency=USD')->assertOk()->assertJsonCount(0, 'data');
-        $this->getJson('/api/products/game/offers?min_price_minor=1200&max_price_minor=1100')
+        $this->getJson('/api/products/game/offers?currency=EUR&min_price_minor=1200&max_price_minor=1100')
             ->assertUnprocessable()->assertJsonValidationErrors('max_price_minor');
+    }
+
+    public function test_offer_search_matches_literal_characters_in_seller_names(): void
+    {
+        $product = $this->createProduct('game');
+        $seller = $this->createSeller('north', ['display_name' => '50% Off']);
+        $otherSeller = $this->createSeller('south', ['display_name' => '50X Off']);
+        $offer = $this->createOffer($product, $seller);
+        $this->addKey($offer);
+        $this->addKey($this->createOffer($product, $otherSeller));
+
+        $this->getJson('/api/products/game/offers?q=50%25')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $offer);
+    }
+
+    public function test_price_bounds_require_currency_and_filter_only_that_currency(): void
+    {
+        $product = $this->createProduct('game');
+        $seller = $this->createSeller('north');
+        $euroOffer = $this->createOffer($product, $seller, ['price_minor' => 900]);
+        $this->addKey($euroOffer);
+        $this->addKey($this->createOffer($product, $seller, ['price_minor' => 900, 'currency' => 'JPY']));
+        $this->addKey($this->createOffer($product, $seller, ['price_minor' => 1100]));
+
+        $listing = '/api/products/game/offers';
+        $this->getJson($listing)->assertOk()->assertJsonCount(3, 'data');
+
+        foreach (['min_price_minor=0', 'max_price_minor=1000'] as $bound) {
+            $this->getJson($listing.'?'.$bound)
+                ->assertUnprocessable()->assertJsonValidationErrors('currency');
+        }
+
+        $this->getJson($listing.'?currency=EUR&max_price_minor=1000')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $euroOffer);
     }
 }

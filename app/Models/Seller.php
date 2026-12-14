@@ -39,10 +39,6 @@ class Seller extends Model
     #[Scope]
     protected function search(Builder $query, string $term): void
     {
-        $pattern = CatalogFilters::pattern($term);
-
-        $query->where(fn (Builder $search) => $search
-            ->whereLike('display_name', $pattern)
-            ->orWhereLike('slug', $pattern));
+        CatalogFilters::search($query, $term, 'display_name', 'slug');
     }
 }
