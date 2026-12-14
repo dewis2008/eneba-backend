@@ -44,6 +44,11 @@ class SubmitStripeRefund implements ShouldBeUnique, ShouldQueue
                 return null;
             }
 
+            if ($refund->stripe_payment_capture_id === null && $refund->submission_started_at === null
+                && $payment->disputes()->where('needs_reconciliation', true)->exists()) {
+                return null;
+            }
+
             // A retry beyond Stripe's idempotency window could issue the same refund twice.
             if ($refund->submission_started_at?->addHours(23)->isPast()) {
                 throw new DomainException('The refund needs reconciliation before it can be resubmitted.');

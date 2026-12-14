@@ -8,6 +8,7 @@ use App\Jobs\SubmitStripeRefund;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\PaymentDispute;
 use App\Models\Refund;
 use App\Models\RefundItem;
 use Illuminate\Support\Collection;
@@ -43,6 +44,14 @@ class RequestOrderRefund
 
                 return $previous->load('items');
             }
+
+            abort_if(
+                $payment->disputes()->where('stripe_intent_id', $payment->provider_payment_id)
+                    ->whereIn('status', [PaymentDispute::OPEN, PaymentDispute::LOST])
+                    ->whereIn('provider_status', PaymentDispute::FORMAL_STATUSES)->exists(),
+                409,
+                'This payment is disputed.',
+            );
 
             // This payment lock serializes all allocations before any Stripe call is made.
             $counted = $refunds->whereIn('status', [RefundStatus::Pending, RefundStatus::Succeeded]);
