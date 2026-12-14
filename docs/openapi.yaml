@@ -200,7 +200,7 @@ paths:
       summary: Inspect a financial record as a verified administrator.
       responses:
         '200':
-          description: The record with local links and provider references.
+          description: The record with local links and provider references. Checkout attempts, refunds, and transfers also report the last recovery check and its outcome.
         '403':
           description: A verified administrator is required.
         '404':
@@ -233,7 +233,7 @@ paths:
         schema: { type: integer }
     post:
       operationId: replayFinancialEvent
-      summary: Audit and enqueue the stored signed Stripe event for replay.
+      summary: Audit and enqueue the stored Stripe event for replay.
       responses:
         '202':
           description: The event was queued. An already processed event has no further financial effect.

@@ -52,6 +52,7 @@ class StripeCheckoutTest extends TestCase
         })->andReturn([json_encode([
             'id' => 'cs_test_fixture',
             'object' => 'checkout.session',
+            'status' => 'open',
             'url' => 'https://checkout.stripe.com/c/pay/cs_test_fixture',
         ], JSON_THROW_ON_ERROR), 200, []]);
 
@@ -59,8 +60,8 @@ class StripeCheckoutTest extends TestCase
         ApiRequestor::setHttpClient($http);
 
         try {
-            (new CreateStripeCheckoutSession($paymentId))->handle(app(StripeCheckoutGateway::class));
-            (new CreateStripeCheckoutSession($paymentId))->handle(app(StripeCheckoutGateway::class));
+            app()->call([new CreateStripeCheckoutSession($paymentId), 'handle']);
+            app()->call([new CreateStripeCheckoutSession($paymentId), 'handle']);
         } finally {
             ApiRequestor::setHttpClient($original);
         }

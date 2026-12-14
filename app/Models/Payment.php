@@ -22,6 +22,7 @@ class Payment extends Model
     {
         return [
             'status' => PaymentStatus::class,
+            'checkout_submission_started_at' => 'immutable_datetime',
             'paid_at' => 'immutable_datetime',
             'checkout_closed_at' => 'immutable_datetime',
         ];

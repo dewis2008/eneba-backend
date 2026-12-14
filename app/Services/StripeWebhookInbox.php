@@ -6,6 +6,7 @@ use App\Jobs\ProcessStripeWebhook;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use SensitiveParameter;
+use Stripe\Event;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\Webhook;
 use UnexpectedValueException;
@@ -31,8 +32,13 @@ class StripeWebhookInbox
             abort(400, 'Invalid Stripe webhook.');
         }
 
+        $this->storePlatformEvent($event, $mode[1] === 'live');
+    }
+
+    public function storePlatformEvent(Event $event, bool $liveMode): void
+    {
         abort_unless(
-            $event->object === 'event' && $event->livemode === ($mode[1] === 'live') && ! isset($event->account)
+            $event->object === 'event' && $event->livemode === $liveMode && ! isset($event->account)
                 && is_string($event->id) && str_starts_with($event->id, 'evt_') && strlen($event->id) <= 191
                 && is_string($event->type) && $event->type !== '' && strlen($event->type) <= 100,
             400,
@@ -50,7 +56,7 @@ class StripeWebhookInbox
         ]);
 
         if ($stored->status === PaymentEvent::RECEIVED) {
-            ProcessStripeWebhook::dispatch($stored->id);
+            ProcessStripeWebhook::dispatch($stored->id)->afterCommit();
         }
     }
 }
