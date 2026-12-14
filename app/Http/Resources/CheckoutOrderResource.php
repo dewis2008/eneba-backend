@@ -11,6 +11,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin Order */
 class CheckoutOrderResource extends JsonResource
 {
+    // Return the reservation deadline and the saved order details grouped by seller //
     public function toArray(Request $request): array
     {
         return [

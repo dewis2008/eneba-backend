@@ -8,9 +8,11 @@ class StoreOrderRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        // Take the idempotency key from the header before validating the request //
         $this->merge(['idempotency_key' => $this->header('Idempotency-Key')]);
     }
 
+    // Require a printable ASCII key without spaces and a bounded quote token //
     public function rules(): array
     {
         return [

@@ -6,6 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class CartItemRequest extends FormRequest
 {
+    // Select the offer when adding a line and allow only quantity changes on update //
     public function rules(): array
     {
         return [

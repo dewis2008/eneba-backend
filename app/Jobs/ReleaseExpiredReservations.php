@@ -20,6 +20,7 @@ class ReleaseExpiredReservations implements ShouldBeUnique, ShouldQueue
 
     public function handle(): void
     {
+        // Use the same expiration cutoff for every batch //
         $cutoff = now();
 
         Order::where('status', Order::PENDING)->where('expires_at', '<=', $cutoff)
@@ -28,10 +29,12 @@ class ReleaseExpiredReservations implements ShouldBeUnique, ShouldQueue
                     DB::transaction(function () use ($candidate, $cutoff): void {
                         $order = Order::lockForUpdate()->find($candidate->id);
 
+                        // Recheck eligibility after locking because the order may have changed //
                         if ($order === null || $order->status !== Order::PENDING || $order->expires_at->isAfter($cutoff)) {
                             return;
                         }
 
+                        // Return keys that are still reserved while expiring the order in the same transaction //
                         ProductKey::whereIn('order_item_id', $order->items()->select('id'))
                             ->where('status', ProductKeyStatus::Reserved)
                             ->update([

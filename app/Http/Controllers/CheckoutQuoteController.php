@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 
 class CheckoutQuoteController
 {
+    // Quote the buyer's current cart before any product keys are reserved //
     public function store(Request $request, CheckoutQuote $quote): JsonResponse
     {
         return response()->json(['data' => $quote->issue($request->user())]);

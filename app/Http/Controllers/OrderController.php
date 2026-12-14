@@ -13,6 +13,7 @@ class OrderController
     {
         $order = $createOrder->handle($request->user(), $request->validated('quote_token'), $request->validated('idempotency_key'));
 
+        // Return the same status for a new order and a matching retry //
         return (new CheckoutOrderResource($order))->response()->setStatusCode(201);
     }
 }

@@ -14,6 +14,7 @@ class BuyerCart
 
     public function show(User $user): Cart
     {
+        // Return an empty cart for new buyers without creating a row on read //
         $cart = Cart::where('user_id', $user->id)->first() ?? new Cart;
 
         return $cart->load('items.offer');
@@ -26,6 +27,7 @@ class BuyerCart
             $cart = Cart::firstOrCreate(['user_id' => $user->id]);
             $item = $cart->items()->firstOrNew(['offer_id' => $offerId]);
 
+            // Apply the line limit only when adding a new offer //
             abort_if(! $item->exists && $cart->items()->count() >= self::MAX_ITEMS, 409, 'The cart has too many items.');
 
             $item->quantity = $quantity;
@@ -52,6 +54,7 @@ class BuyerCart
     private function change(User $user, Closure $change): Cart
     {
         return DB::transaction(function () use ($user, $change): Cart {
+            // Serialize cart changes and checkout on the buyer row, even before a cart exists //
             User::lockForUpdate()->findOrFail($user->id);
             $change();
 

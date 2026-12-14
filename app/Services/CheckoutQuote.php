@@ -21,6 +21,7 @@ class CheckoutQuote
         ['snapshot' => $snapshot] = $this->capture($user);
         $expiresAt = now()->addMinutes(config('checkout.quote_minutes'));
 
+        // Bind the snapshot to its buyer, checkout purpose, and expiration in the encrypted token //
         return [
             ...$snapshot,
             'expires_at' => $expiresAt->toISOString(),
@@ -41,6 +42,7 @@ class CheckoutQuote
             abort(422, 'The checkout quote is invalid.');
         }
 
+        // Accept this token only for checkout by the buyer who requested it //
         abort_unless(
             ($quote['purpose'] ?? null) === 'checkout.quote' && ($quote['buyer'] ?? null) === $user->id,
             422,
@@ -54,6 +56,8 @@ class CheckoutQuote
     public function capture(User $user, bool $lock = false): array
     {
         $cart = Cart::where('user_id', $user->id)->first();
+
+        // Keep a stable line order so checkout can compare snapshots directly //
         $items = $cart?->items()->orderBy('offer_id')->get();
 
         abort_if($items === null || $items->isEmpty(), 409, 'The cart is empty.');
@@ -68,10 +72,12 @@ class CheckoutQuote
             $offer = $offers->get($item->offer_id);
             $this->checkOffer($offer, $currency);
 
+            // Count available stock under a lock when capturing for order creation //
             $quantity = $item->quantity;
             $stock = $offer->keys()->available()->when($lock, fn ($keys) => $keys->lockForUpdate())->count();
             abort_if($quantity > $stock, 409, 'An offer has insufficient stock.');
 
+            // Validate the unit price and check for overflow before multiplying and adding //
             $price = filter_var($offer->price_minor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
             abort_if($price === false || $price > intdiv(PHP_INT_MAX - $total, $quantity), 409, 'The cart total is too large.');
 
@@ -99,7 +105,8 @@ class CheckoutQuote
             return $query->with(['product', 'seller'])->get()->keyBy('id');
         }
 
-        // Match inventory's product-before-offer lock order. Offer relationships are immutable.
+        // Lock products before offers to match inventory's lock order //
+        // Read product IDs from offers first because their product links cannot change //
         $products = Product::whereKey((clone $query)->pluck('product_id')->unique()->all())
             ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $offers = $query->lockForUpdate()->get()->keyBy('id');

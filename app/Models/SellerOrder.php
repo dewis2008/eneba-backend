@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[UsePolicy(SellerResourcePolicy::class)]
 class SellerOrder extends Model
 {
+    // Load only the items assigned to this seller's part of the order //
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['offer_id', 'quantity'])]
 class CartItem extends Model
 {
+    // Read current pricing from the offer attached to this cart line //
     public function offer(): BelongsTo
     {
         return $this->belongsTo(Offer::class);
