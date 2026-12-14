@@ -157,3 +157,13 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Stripe Connect and seller transfers
+
+Enable Connect on the Stripe test platform and configure `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` for that platform. Add `transfer.created` and `transfer.reversed` to the platform's signed snapshot webhook at `POST /api/webhooks/stripe`. Run the queue worker and scheduler.
+
+As a verified seller owner, send `POST /api/sellers/{seller}/connect/onboarding` and open the returned single-use Stripe URL. Configure `FRONTEND_URL` to serve `/seller/{seller}/connect`. On `?onboarding=refresh`, request a fresh link. On return, use `GET /api/sellers/{seller}/connect` to check the account's transfer capability.
+
+Use `GET /api/sellers/{seller}/balance` for the available balance by currency. Send an amount in minor units and a currency to `POST /api/sellers/{seller}/transfers`, then poll the returned ID at `GET /api/sellers/{seller}/transfers/{transfer}`. The ledger is debited when the request is accepted. A confirmed terminal Stripe rejection or full reversal posts a single compensating credit. Active dispute holds defer queued submissions.
+
+The scheduled `transfers:submit-pending` command retries pending submissions with the original Stripe idempotency key. After 23 hours from the first submission attempt, unresolved requests keep their debits and report `requires_reconciliation`. Reconcile these against the Stripe platform using the local payout's `request_key` in Stripe's `transfer_ref` metadata. A verified Stripe receipt or full reversal can still settle the original request.

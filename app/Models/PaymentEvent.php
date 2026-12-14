@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
     'provider', 'provider_account_ref', 'provider_event_id', 'event_type', 'status', 'payload',
-    'payment_id', 'processed_at',
+    'payment_id', 'payout_id', 'processed_at',
 ])]
 #[Hidden(['payload'])]
 class PaymentEvent extends Model
