@@ -47,6 +47,29 @@ The health endpoint should return HTTP 200. Run the tests inside Sail to use the
 ./vendor/bin/sail test
 ```
 
+## Accounts
+
+The example configuration accepts browser requests from `http://localhost:5173` to the API at `http://localhost:8000`. Keep the frontend and API on the same site, and use the same hostname locally. Fetch `GET /sanctum/csrf-cookie` before submitting session requests. Include credentials in cross-origin requests, send the decoded `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header for writes, and send `Accept: application/json`. The browser supplies the `Origin` or `Referer` header for Sanctum. When using separate subdomains, set `SESSION_DOMAIN` to the shared parent domain. Set `SESSION_SECURE_COOKIE=true` when serving the API over HTTPS.
+
+| Request | Purpose |
+| --- | --- |
+| `POST /api/register` | Register with `name`, `email`, `password`, and `password_confirmation`. Starts a session and sends a signed verification link. |
+| `POST /api/login` | Start a session with `email` and `password`. |
+| `GET /api/me` | Read the signed-in account, verification timestamp, and seller and administrator flags. |
+| `POST /api/logout` | End the current session. |
+| `GET /api/email/verify` | Return the unverified-email message for the signed-in account. |
+| `POST /api/email/verification-notification` | Resend the verification link for the signed-in account. |
+| `POST /api/forgot-password` | Request a reset link with `email`. The link opens the frontend password reset page. |
+| `POST /api/reset-password` | Reset with `email`, `token`, `password`, and `password_confirmation`. |
+
+Set `FRONTEND_URL` to the frontend base URL in each environment. Laravel uses its origin to authorize credentialed CORS and includes its host and port in Sanctum's default stateful domains. If you set `SANCTUM_STATEFUL_DOMAINS` explicitly, include the frontend host and port there. The email link opens `/reset-password` on that frontend with `token` and `email` query parameters. The frontend submits those values with the new password to the backend and receives HTTP 204 on success.
+
+The backend root redirects to `FRONTEND_URL`. When a user opens a signed email verification link in a browser, the backend verifies the email and redirects to `/email/verified` on the frontend. The frontend serves that page.
+
+Verified users can read their own carts and orders at `/api/carts/{id}` and `/api/orders/{id}`. Seller owners can also read their seller profiles, offers, and seller orders at `/api/sellers/{id}`, `/api/offers/{id}`, and `/api/seller-orders/{id}`. Verified administrators can read across owners.
+
+Sail runs Mailpit at [localhost:8025](http://localhost:8025). The example environment uses the database queue and sends mail to `mailpit:1025` via SMTP. Run `./vendor/bin/sail artisan queue:work --tries=3 --backoff=10` to process and retry verification and password reset emails. If you already have a local `.env`, set `QUEUE_CONNECTION=database`, `MAIL_MAILER=smtp`, `MAIL_HOST=mailpit`, and `MAIL_PORT=1025`. Run a worker with an asynchronous queue in each deployed environment.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

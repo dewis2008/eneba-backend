@@ -1,0 +1,18 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\Cart;
+use App\Models\Order;
+use App\Models\User;
+use Illuminate\Auth\Access\Response;
+
+class BuyerResourcePolicy
+{
+    public function view(User $user, Cart|Order $resource): Response
+    {
+        return $user->is_admin || $user->id === $resource->user_id
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+}
