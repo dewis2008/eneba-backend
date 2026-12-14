@@ -19,6 +19,11 @@ class SellerOrder extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
     // Resolve the seller used to authorize access to this part of an order //
     public function seller(): BelongsTo
     {
