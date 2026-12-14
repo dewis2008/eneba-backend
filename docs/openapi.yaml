@@ -78,3 +78,29 @@ paths:
           description: Cart line prices and available stock, order currency and total in minor units, expiry, and an opaque quote token.
         '409':
           description: The cart is empty, mixes currencies, or contains an unavailable item or insufficient stock.
+  /api/orders:
+    post:
+      operationId: createOrder
+      summary: Reserve stock and place a pending order for the verified buyer.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+          description: A buyer-scoped key. Repeat the same quote token and header to retrieve the same order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quote_token]
+              properties:
+                quote_token: { type: string }
+      responses:
+        '201':
+          description: The order, seller groups, line snapshots, and reservation deadline. Reservations expire after 15 minutes.
+        '409':
+          description: The cart, price, or stock changed, the quote expired, or the idempotency key was used for a different quote.
+        '422':
+          description: The header or quote token is missing or invalid.

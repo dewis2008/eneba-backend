@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CheckoutQuoteController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductKeyController;
 use App\Http\Controllers\SellerOfferController;
 use App\Models\Cart;
@@ -97,6 +98,7 @@ Route::prefix('api')->group(function () {
             Route::patch('/cart/items/{item}', [CartController::class, 'update'])->whereNumber('item');
             Route::delete('/cart/items/{item}', [CartController::class, 'destroy'])->whereNumber('item');
             Route::post('/checkout/quote', [CheckoutQuoteController::class, 'store']);
+            Route::post('/orders', [OrderController::class, 'store']);
 
             // Apply the resource policies to individual marketplace records //
             Route::get('/carts/{cart}', fn (Cart $cart) => $cart)->can('view', 'cart');

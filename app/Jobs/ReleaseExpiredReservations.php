@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Enums\ProductKeyStatus;
+use App\Models\Order;
+use App\Models\ProductKey;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+
+class ReleaseExpiredReservations implements ShouldBeUnique, ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 3;
+
+    public int $uniqueFor = 300;
+
+    public function handle(): void
+    {
+        $cutoff = now();
+
+        Order::where('status', Order::PENDING)->where('expires_at', '<=', $cutoff)
+            ->select('id')->chunkById(100, function ($orders) use ($cutoff): void {
+                foreach ($orders as $candidate) {
+                    DB::transaction(function () use ($candidate, $cutoff): void {
+                        $order = Order::lockForUpdate()->find($candidate->id);
+
+                        if ($order === null || $order->status !== Order::PENDING || $order->expires_at->isAfter($cutoff)) {
+                            return;
+                        }
+
+                        ProductKey::whereIn('order_item_id', $order->items()->select('id'))
+                            ->where('status', ProductKeyStatus::Reserved)
+                            ->update([
+                                'status' => ProductKeyStatus::Available,
+                                'order_item_id' => null,
+                                'reserved_until' => null,
+                            ]);
+
+                        $order->update(['status' => Order::EXPIRED]);
+                    }, attempts: 3);
+                }
+            });
+    }
+}

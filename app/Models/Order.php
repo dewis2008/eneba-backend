@@ -3,9 +3,34 @@
 namespace App\Models;
 
 use App\Policies\BuyerResourcePolicy;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // Apply the same buyer ownership rules to order reads //
 #[UsePolicy(BuyerResourcePolicy::class)]
-class Order extends Model {}
+#[Fillable(['user_id', 'status', 'currency', 'total_minor', 'expires_at', 'idempotency_key_hash', 'checkout_request_hash'])]
+#[Hidden(['idempotency_key_hash', 'checkout_request_hash'])]
+class Order extends Model
+{
+    public const PENDING = 'pending';
+
+    public const EXPIRED = 'expired';
+
+    protected function casts(): array
+    {
+        return ['expires_at' => 'immutable_datetime'];
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function sellerOrders(): HasMany
+    {
+        return $this->hasMany(SellerOrder::class);
+    }
+}
