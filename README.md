@@ -84,6 +84,14 @@ Use `GET /api/offers/{offer}/keys` to see key IDs, statuses, and total and avail
 
 The checkout API quotes the whole cart and supports one currency per order. A quote expires after ten minutes. Pending orders reserve keys for 15 minutes. Run the Laravel scheduler and a queue worker so expired orders release their keys. For local Sail, run `./vendor/bin/sail artisan schedule:work` alongside the queue worker.
 
+## Stripe Checkout
+
+Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` for the same Stripe environment. Subscribe a snapshot webhook to `payment_intent.succeeded` at `POST /api/webhooks/stripe`. For local testing, forward that event with `stripe listen --events payment_intent.succeeded --forward-to localhost:8000/api/webhooks/stripe` and use the listener's signing secret. Run the queue worker and scheduler.
+
+As the buyer, send `POST /api/orders/{order}/payments`, then poll `GET /api/orders/{order}/payments/{payment}` for a Checkout URL. Stripe's browser redirect is informational. The verified webhook confirms the order and marks its reserved keys sold. Stripe sessions can outlast the 15-minute order reservation, so a scheduled job also closes sessions whose orders no longer accept payment.
+
+The `stripe_payment_captures` table records each Stripe PaymentIntent once. A populated `reconciliation_reason` flags a capture for manual review. This includes late or additional captures, mismatched totals or currencies, and captures for which the reservation had already been released.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

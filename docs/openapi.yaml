@@ -104,3 +104,51 @@ paths:
           description: The cart, price, or stock changed, the quote expired, or the idempotency key was used for a different quote.
         '422':
           description: The header or quote token is missing or invalid.
+  /api/orders/{order}/payments:
+    post:
+      operationId: startStripeCheckout
+      summary: Queue a Stripe Checkout Session for the buyer's pending order.
+      parameters:
+        - name: order
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '202':
+          description: The payment attempt was accepted. Poll its status to obtain the Checkout URL.
+        '404':
+          description: Order is unavailable to this buyer.
+        '409':
+          description: The order no longer accepts payment or its total is outside Stripe's payment range.
+  /api/orders/{order}/payments/{payment}:
+    get:
+      operationId: showStripePayment
+      summary: Read the status of the buyer's payment attempt.
+      parameters:
+        - name: order
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: payment
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Payment status and, while ready and the order accepts payment, a Checkout URL.
+        '404':
+          description: The payment is unavailable under this buyer's order.
+  /api/webhooks/stripe:
+    post:
+      operationId: receiveStripeWebhook
+      summary: Verify and persist a Stripe webhook for queued processing.
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: The signed event was recorded or had already been received.
+        '400':
+          description: The signature, event format, or Stripe mode was invalid.
