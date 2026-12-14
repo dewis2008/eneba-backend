@@ -31,6 +31,7 @@ class MarketplacePermissionsTest extends TestCase
     public function test_a_seller_owner_reads_their_seller_records_and_their_own_purchases_only(): void
     {
         $owner = User::factory()->create();
+        // Give the same account separate purchase and seller records //
         $sales = $this->createMarketplaceRecords(User::factory()->create(), $owner);
         $purchases = $this->createMarketplaceRecords($owner, User::factory()->create());
 
@@ -86,6 +87,7 @@ class MarketplacePermissionsTest extends TestCase
 
         foreach ($records as $resource => $id) {
             $this->getJson("/api/{$resource}/{$id}")->assertForbidden();
+            // Missing records must still be forbidden for unverified users //
             $this->getJson("/api/{$resource}/0")->assertForbidden();
         }
     }

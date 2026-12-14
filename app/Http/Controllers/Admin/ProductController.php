@@ -18,49 +18,87 @@ class ProductController
 {
     public function index(ListProductsRequest $request): AnonymousResourceCollection
     {
+        // Get validated data //
         $filters = $request->validated();
 
-        $products = Product::orderBy('name')->orderBy('id');
+        // Starting query building //
+        $products = Product::query();
 
+        // Apply search filter if a search query (q) is provided //
         if (isset($filters['q'])) {
             $products->search($filters['q']);
         }
 
+        // Checking if status passed by user //
         if (isset($filters['status'])) {
-            $products->where('is_active', ProductStatus::from($filters['status']) === ProductStatus::Active);
+            $products->where(
+                'is_active',
+                ProductStatus::from($filters['status']) === ProductStatus::Active
+            );
         }
 
-        return ProductResource::collection($products->paginate((int) ($filters['per_page'] ?? 20))->appends($filters));
+        // Return filtered results //
+        return ProductResource::collection(
+            $products
+                ->orderBy('name')
+                ->orderBy('id')
+                ->paginate((int) ($filters['per_page'] ?? 20))
+                ->appends($filters)
+        );
     }
 
-    public function show(string $product): ProductResource
+    // Use Route Model Binding to return one product //
+    public function show(Product $product): ProductResource
     {
-        return new ProductResource(Product::findOrFail($product));
+        return new ProductResource($product);
     }
 
     public function store(StoreProductRequest $request): ProductResource
     {
-        $fields = $request->validated();
-
         try {
-            $product = Product::create($fields);
+            // Create a new product using validated request data //
+            $product = Product::create($request->validated());
         } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['slug' => __('validation.unique', ['attribute' => 'slug'])]);
+            // Convert a database unique constraint violation in to user friendly validation error //
+            throw ValidationException::withMessages([
+                'slug' => __('validation.unique', [
+                    'attribute' => 'slug',
+                ]),
+            ]);
         }
 
+        // Return newly created product as a JSON response //
         return new ProductResource($product);
     }
 
-    public function update(UpdateProductRequest $request, UpdateProduct $updateProduct): ProductResource
-    {
-        return new ProductResource($updateProduct->handle($request->product(), $request->validated()));
+    public function update(
+        UpdateProductRequest $request,
+        UpdateProduct $updateProduct
+    ): ProductResource {
+        // Update the existing product using the service class //
+        $product = $updateProduct->handle(
+            // Get product that needs to be updated //
+            $request->product(),
+            // Get validated data from the request //
+            $request->validated()
+        );
+
+        // Return updated product as a JSON response //
+        return new ProductResource($product);
     }
 
-    public function destroy(string $product): Response
+    public function destroy(Product $product): Response
     {
-        $record = Product::findOrFail($product);
-        Product::whereKey($record->id)->where('is_active', true)->update(['is_active' => false]);
+        // Start building the product query //
+        Product::query()
+            // Find product by its primary key //
+            ->whereKey($product->getKey())
+            // Only update product if its is active //
+            ->where('is_active', true)
+            // Deactivate the product instead of deleting it //
+            ->update(['is_active' => false]);
 
+        // Return a 204 response without a response body //
         return response()->noContent();
     }
 }

@@ -56,6 +56,7 @@ class CatalogTest extends TestCase
         }
     }
 
+    // Cover SQL wildcard characters with literal catalog search terms //
     public function test_product_search_matches_literal_percent_signs_and_underscores(): void
     {
         $product = $this->createProduct('space_game', ['name' => '100% Orange!']);

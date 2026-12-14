@@ -21,12 +21,14 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        // Store reset tokens separately from the account //
         Schema::create('password_reset_tokens', function (Blueprint $table) {
             $table->string('email')->primary();
             $table->string('token');
             $table->timestamp('created_at')->nullable();
         });
 
+        // Store browser sessions when the database session driver is used //
         Schema::create('sessions', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->foreignId('user_id')->nullable()->index();

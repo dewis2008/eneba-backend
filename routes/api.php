@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Route;
 
+// Handle browser redirects and signed email links outside the API prefix //
 Route::middleware('web')->group(function () {
     Route::get('/', fn () => redirect()->away(Config::string('app.frontend_url')));
 
@@ -28,12 +29,14 @@ Route::middleware('web')->group(function () {
 });
 
 Route::prefix('api')->group(function () {
+    // Expose the public catalog without requiring a session //
     Route::middleware('api')->group(function () {
         Route::get('/products', [CatalogController::class, 'index']);
         Route::get('/products/{slug}', [CatalogController::class, 'show']);
         Route::get('/products/{slug}/offers', [CatalogController::class, 'offers']);
     });
 
+    // Use the web session for authentication and account recovery //
     Route::middleware('web')->group(function () {
         Route::middleware('guest:web')->group(function () {
             Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:6,1,register')->name('register');
@@ -43,6 +46,7 @@ Route::prefix('api')->group(function () {
         Route::post('/forgot-password', [PasswordResetController::class, 'send'])->middleware('throttle:6,1,password-email')->name('password.email');
         Route::post('/reset-password', [PasswordResetController::class, 'store'])->middleware('throttle:6,1,password-update')->name('password.update');
 
+        // Require a current browser session for account and verification actions //
         Route::middleware(['auth:web', 'auth.session'])->group(function () {
             Route::get('/me', [AuthenticatedSessionController::class, 'show'])->name('me');
             Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
@@ -55,10 +59,12 @@ Route::prefix('api')->group(function () {
         });
     });
 
+    // Authenticate marketplace requests through Sanctum //
     Route::middleware(['api', 'auth:sanctum'])->group(function () {
         Route::get('/user', fn (Request $request) => $request->user());
 
         Route::middleware('verified')->group(function () {
+            // Require a verified administrator for catalog management //
             Route::prefix('admin')
                 ->middleware('can:manage-catalog')
                 ->where(['product' => '[0-9]+', 'seller' => '[0-9]+'])
@@ -70,11 +76,13 @@ Route::prefix('api')->group(function () {
                     Route::patch('/sellers/{seller}', [SellerController::class, 'update']);
                 });
 
+            // Authorize seller offer management against the seller or the offer //
             Route::get('/sellers/{seller}/offers', [SellerOfferController::class, 'index'])->can('manageOffers', 'seller');
             Route::post('/sellers/{seller}/offers', [SellerOfferController::class, 'store'])->can('manageOffers', 'seller');
             Route::patch('/offers/{offer}', [SellerOfferController::class, 'update'])->can('manageOffers', 'offer');
             Route::delete('/offers/{offer}', [SellerOfferController::class, 'destroy'])->can('manageOffers', 'offer');
 
+            // Scope inventory routes to the offer being managed //
             Route::prefix('/offers/{offer}/keys')->can('manageOffers', 'offer')->group(function () {
                 Route::get('/', [ProductKeyController::class, 'index']);
                 Route::post('/', [ProductKeyController::class, 'store']);
@@ -82,6 +90,7 @@ Route::prefix('api')->group(function () {
                 Route::delete('/{key}', [ProductKeyController::class, 'destroy'])->whereNumber('key');
             });
 
+            // Apply the resource policies to individual marketplace records //
             Route::get('/carts/{cart}', fn (Cart $cart) => $cart)->can('view', 'cart');
             Route::get('/orders/{order}', fn (Order $order) => $order)->can('view', 'order');
             Route::get('/sellers/{seller}', fn (Seller $seller) => $seller)->can('view', 'seller');

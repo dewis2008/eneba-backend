@@ -20,6 +20,7 @@ class ImportProductKeysRequest extends FormRequest
     {
         return [
             function (Validator $validator) use ($csv): void {
+                // Parse the CSV only after the upload passes file validation //
                 if ($validator->errors()->isEmpty()) {
                     $this->rows = $csv->read($validator->validated()['file']);
                 }

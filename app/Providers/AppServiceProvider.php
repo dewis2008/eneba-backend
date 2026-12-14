@@ -18,7 +18,9 @@ class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        // Reserve catalog management for administrators //
         Gate::define('manage-catalog', fn (User $user): bool => $user->is_admin);
+        // Send the reset link to the frontend with the token and email //
         ResetPassword::createUrlUsing(function (User $user, string $token): string {
             $query = http_build_query([
                 'token' => $token,
@@ -28,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
             return rtrim(Config::string('app.frontend_url'), '/').'/reset-password?'.$query;
         });
 
+        // Limit login attempts by IP and by normalized account within that IP //
         RateLimiter::for('login', function (Request $request): array {
             $email = $request->input('email');
             $email = is_string($email) ? Str::lower($email) : '';
@@ -38,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // Share the byte-length and null-byte checks across new passwords //
         Password::defaults(fn () => Password::min(8)->rules([
             function (string $attribute, mixed $value, Closure $fail): void {
                 if (is_string($value) && (strlen($value) > 72 || str_contains($value, "\0"))) {

@@ -14,14 +14,18 @@ class EmailVerificationController
 {
     public function verify(Request $request, int $id, string $hash): JsonResponse|RedirectResponse
     {
-        $user = User::findOrFail($id);
+        // Resolve the user identified by the signed verification link //
+        $user = User::query()->findOrFail($id);
 
+        // Check that the link still matches the account email //
         abort_unless(hash_equals(sha1($user->getEmailForVerification()), $hash), 403);
 
+        // Dispatch the verification event only when the account becomes verified //
         if (! $user->hasVerifiedEmail() && $user->markEmailAsVerified()) {
             event(new Verified($user));
         }
 
+        // Return JSON to API clients and redirect browser requests to the frontend //
         if ($request->expectsJson()) {
             return response()->json(['message' => __('Your email address is verified.')]);
         }
@@ -36,6 +40,7 @@ class EmailVerificationController
     {
         $user = $request->user();
 
+        // Resend the verification link only while the email is unverified //
         if (! $user->hasVerifiedEmail()) {
             $user->sendEmailVerificationNotification();
         }

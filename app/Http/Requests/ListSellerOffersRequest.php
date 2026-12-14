@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 
 class ListSellerOffersRequest extends FormRequest
 {
+    // Combine shared search and page rules with exact product and status filters //
     public function rules(): array
     {
         return [

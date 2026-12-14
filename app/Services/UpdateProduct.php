@@ -13,11 +13,13 @@ class UpdateProduct
     {
         try {
             return DB::transaction(function () use ($product, $fields): Product {
-                $locked = Product::lockForUpdate()->findOrFail($product->getKey());
+                // Lock the product before applying the patch or checking inventory //
+                $locked = Product::query()->lockForUpdate()->findOrFail($product->getKey());
                 $locked->fill($fields);
 
+                // Check platform identity using database collation and protect existing key fingerprints //
                 if ($locked->isDirty('platform')
-                    && ! Product::whereKey($locked->id)->onPlatform($locked->platform)->exists()
+                    && ! Product::query()->whereKey($locked->id)->onPlatform($locked->platform)->exists()
                     && $locked->offers()->has('keys')->exists()) {
                     abort(409, 'The platform cannot change after keys have been added.');
                 }
@@ -27,7 +29,12 @@ class UpdateProduct
                 return $locked;
             }, attempts: 3);
         } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['slug' => __('validation.unique', ['attribute' => 'slug'])]);
+            // Map a concurrent duplicate slug to the validation error //
+            throw ValidationException::withMessages([
+                'slug' => __('validation.unique', [
+                    'attribute' => 'slug',
+                ]),
+            ]);
         }
     }
 }

@@ -33,6 +33,12 @@ class Offer extends Model
         return $this->hasMany(ProductKey::class);
     }
 
+    public function seller(): BelongsTo
+    {
+        return $this->belongsTo(Seller::class);
+    }
+
+    // Require an active offer, product, and seller, plus unassigned stock //
     #[Scope]
     protected function sellable(Builder $query): void
     {
@@ -40,10 +46,5 @@ class Offer extends Model
             ->whereHas('product', fn (Builder $product) => $product->active())
             ->whereHas('seller', fn (Builder $seller) => $seller->active())
             ->whereHas('keys', fn (Builder $keys) => $keys->available());
-    }
-
-    public function seller(): BelongsTo
-    {
-        return $this->belongsTo(Seller::class);
     }
 }

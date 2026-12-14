@@ -24,6 +24,7 @@ return new class extends Migration
             $table->index(['status', 'expires_at']);
         });
 
+        // Split a buyer order into one record per seller and retain the seller name //
         Schema::create('seller_orders', function (Blueprint $table) {
             $table->id();
             $table->foreignId('order_id')->constrained();
@@ -37,6 +38,7 @@ return new class extends Migration
             $table->unique(['id', 'order_id', 'seller_id']);
         });
 
+        // Snapshot product and price details for the order history //
         Schema::create('order_items', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_order_id');
@@ -59,6 +61,7 @@ return new class extends Migration
 
             $table->unique(['id', 'offer_id']);
             $table->unique(['id', 'order_id', 'seller_id']);
+            // Require the item and seller order to refer to the same buyer order and seller //
             $table->foreign(['seller_order_id', 'order_id', 'seller_id'], 'order_items_seller_order_seller_fk')
                 ->references(['id', 'order_id', 'seller_id'])->on('seller_orders');
             $table->foreign(['offer_id', 'seller_id'], 'order_items_offer_seller_fk')
@@ -82,6 +85,7 @@ return new class extends Migration
 
             $table->index(['offer_id', 'status']);
             $table->index(['status', 'reserved_until']);
+            // Prevent a key from being assigned to an item for a different offer //
             $table->foreign(['order_item_id', 'offer_id'], 'product_keys_order_item_offer_fk')
                 ->references(['id', 'offer_id'])->on('order_items');
         });

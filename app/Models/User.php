@@ -23,16 +23,19 @@ class User extends Authenticatable implements MustVerifyEmail
 
     protected $attributes = ['is_admin' => false];
 
+    // Find seller accounts through the owner column //
     public function sellers(): HasMany
     {
         return $this->hasMany(Seller::class, 'owner_user_id');
     }
 
+    // Use the queued verification notification //
     public function sendEmailVerificationNotification(): void
     {
         $this->notify(new VerifyEmail);
     }
 
+    // Use the encrypted and queued password reset notification //
     public function sendPasswordResetNotification(#[SensitiveParameter] $token): void
     {
         $this->notify(new ResetPassword($token));

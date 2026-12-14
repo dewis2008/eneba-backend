@@ -23,6 +23,7 @@ class ProductKeyInventoryTest extends TestCase
     {
         parent::setUp();
 
+        // Use a deterministic test-only secret to verify stored fingerprints //
         config(['inventory.hmac_secret' => 'base64:'.base64_encode(self::HMAC_SECRET)]);
     }
 
@@ -37,6 +38,7 @@ class ProductKeyInventoryTest extends TestCase
             ->assertJsonMissingPath('data.key')->assertJsonMissingPath('data.encrypted_key')
             ->assertJsonMissingPath('data.key_fingerprint');
         $id = $created->json('data.id');
+        // Inspect the stored row separately from the public inventory response //
         $record = DB::table('product_keys')->find($id);
 
         $this->assertSame($offer, $record->offer_id);

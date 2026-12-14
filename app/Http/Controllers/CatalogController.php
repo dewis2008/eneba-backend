@@ -14,10 +14,13 @@ class CatalogController
 {
     public function index(ListCatalogProductsRequest $request): AnonymousResourceCollection
     {
+        // Get validated filters //
         $filters = $request->validated();
 
-        $products = Product::active()->orderBy('name')->orderBy('id');
+        // Start with products visible in the public catalog //
+        $products = Product::query()->active();
 
+        // Apply the platform, region, and edition filters //
         if (isset($filters['platform'])) {
             $products->onPlatform($filters['platform']);
         }
@@ -28,13 +31,22 @@ class CatalogController
             }
         }
 
+        // Search product names and slugs //
         if (isset($filters['q'])) {
             $products->search($filters['q']);
         }
 
-        return ProductResource::collection($products->paginate((int) ($filters['per_page'] ?? 20))->appends($filters));
+        // Keep the filters in pagination links and use the ID to break name ties //
+        return ProductResource::collection(
+            $products
+                ->orderBy('name')
+                ->orderBy('id')
+                ->paginate((int) ($filters['per_page'] ?? 20))
+                ->appends($filters)
+        );
     }
 
+    // Look up a public product by its slug and active status //
     public function show(string $slug): ProductResource
     {
         return new ProductResource($this->activeProduct($slug));
@@ -42,12 +54,16 @@ class CatalogController
 
     public function offers(ListCatalogOffersRequest $request): AnonymousResourceCollection
     {
+        // Use the active product resolved by the request //
         $product = $request->product();
         $filters = $request->validated();
 
-        $offers = $product->offers()->sellable()->with('seller:id,display_name,slug')
-            ->orderBy('currency')->orderBy('price_minor')->orderBy('id');
+        // Load sellable offers with the seller fields needed by the resource //
+        $offers = $product->offers()
+            ->sellable()
+            ->with('seller:id,display_name,slug');
 
+        // Keep the seller slug and search criteria on the same seller //
         if (isset($filters['seller']) || isset($filters['q'])) {
             $offers->whereHas('seller', function (Builder $seller) use ($filters): void {
                 if (isset($filters['seller'])) {
@@ -60,6 +76,7 @@ class CatalogController
             });
         }
 
+        // Apply price bounds within the validated currency //
         if (isset($filters['currency'])) {
             $offers->where('currency', $filters['currency']);
         }
@@ -72,11 +89,22 @@ class CatalogController
             $offers->where('price_minor', '<=', (int) $filters['max_price_minor']);
         }
 
-        return PublicOfferResource::collection($offers->paginate((int) ($filters['per_page'] ?? 20))->appends($filters));
+        // Sort by price within each currency and keep the filters in page links //
+        return PublicOfferResource::collection(
+            $offers
+                ->orderBy('currency')
+                ->orderBy('price_minor')
+                ->orderBy('id')
+                ->paginate((int) ($filters['per_page'] ?? 20))
+                ->appends($filters)
+        );
     }
 
     private function activeProduct(string $slug): Product
     {
-        return Product::active()->where('slug', $slug)->firstOrFail();
+        return Product::query()
+            ->active()
+            ->where('slug', $slug)
+            ->firstOrFail();
     }
 }

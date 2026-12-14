@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+// Share seller status values across validation and persistence //
 enum SellerStatus: string
 {
     case Pending = 'pending';

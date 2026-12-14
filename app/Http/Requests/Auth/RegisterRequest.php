@@ -10,6 +10,7 @@ use Illuminate\Validation\Rules\Password;
 
 class RegisterRequest extends FormRequest
 {
+    // Check email uniqueness and apply the shared password policy to new accounts //
     public function rules(): array
     {
         return [
@@ -21,6 +22,7 @@ class RegisterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        // Normalize email before validation and uniqueness checks //
         if (is_string($email = $this->input('email'))) {
             $this->merge(['email' => Str::lower($email)]);
         }

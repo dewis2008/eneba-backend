@@ -6,6 +6,7 @@ use Illuminate\Support\Uri;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 use Laravel\Sanctum\Sanctum;
 
+// Include the configured frontend host and port in the default stateful domains //
 $frontend = Uri::of((string) env('FRONTEND_URL'));
 $frontendDomain = $frontend->origin() === null ? '' : ','.$frontend->authority();
 

@@ -9,8 +9,10 @@ class StoreProductKeyRequest extends FormRequest
 {
     public function validationData(): array
     {
+        // Read the key from the body so query parameters cannot supply inventory //
         $key = $this->isJson() ? $this->json('key') : $this->post('key');
 
+        // Apply the same key checks used by CSV imports //
         return ['key' => ProductKeyInventory::keyValue($key)];
     }
 

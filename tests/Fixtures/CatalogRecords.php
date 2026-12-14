@@ -5,6 +5,7 @@ namespace Tests\Fixtures;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
+// Build catalog fixtures directly so API tests can start from specific stored states //
 trait CatalogRecords
 {
     private function createProduct(string $slug, array $attributes = []): int
@@ -48,6 +49,7 @@ trait CatalogRecords
     {
         return DB::table('product_keys')->insertGetId([
             'offer_id' => $offer,
+            // Use a placeholder where the scenario only needs stock to exist //
             'encrypted_key' => 'encrypted-fixture',
             'key_fingerprint' => hash('sha256', random_bytes(16), true),
             ...$this->catalogTimestamps(),
@@ -70,6 +72,7 @@ trait CatalogRecords
         $sellerOrder = DB::table('seller_orders')->insertGetId([
             'order_id' => $order,
             'seller_id' => $seller,
+            // Use a historical value independent of the current seller name //
             'seller_name' => 'Original Shop',
             ...$timestamps,
         ]);

@@ -252,6 +252,7 @@ class AccountAuthenticationTest extends TestCase
         Notification::assertSentTimes(ResetPassword::class, 1);
     }
 
+    // Exercise rollback and confirm the same reset token can be retried //
     public function test_an_interrupted_password_reset_keeps_the_old_password_and_can_be_retried(): void
     {
         $user = User::factory()->create(['password' => 'original-password']);

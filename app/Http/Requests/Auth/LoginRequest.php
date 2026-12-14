@@ -6,6 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class LoginRequest extends FormRequest
 {
+    // Validate the login credentials without applying new-password rules //
     public function rules(): array
     {
         return [

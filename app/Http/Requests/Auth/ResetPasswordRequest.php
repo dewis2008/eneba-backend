@@ -7,6 +7,7 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
 
 class ResetPasswordRequest extends FormRequest
 {
+    // Validate the token and apply the shared password policy to the replacement password //
     public function rules(): array
     {
         return [
