@@ -24,7 +24,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
         DB::table('carts')->insert($cart);
 
         $this->expectException(UniqueConstraintViolationException::class);
-        $this->expectExceptionMessage(DB::getDriverName() === 'sqlite' ? 'carts.user_id' : 'carts_user_id_unique');
+        $this->expectExceptionMessage('carts_user_id_unique');
 
         DB::table('carts')->insert($cart);
     }
@@ -78,7 +78,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
     {
         $this->expectException(QueryException::class);
         $this->expectExceptionCode('23000');
-        $this->expectExceptionMessage(DB::getDriverName() === 'sqlite' ? 'FOREIGN KEY constraint failed' : $constraint);
+        $this->expectExceptionMessage($constraint);
     }
 
     private function createSeller(string $slug): int
