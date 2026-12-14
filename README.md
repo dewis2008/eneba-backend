@@ -47,6 +47,24 @@ The health endpoint should return HTTP 200. Run the tests inside Sail to use the
 ./vendor/bin/sail test
 ```
 
+## Accounts
+
+From the same origin as the API, fetch `GET /sanctum/csrf-cookie` before submitting session requests. Send cookies, the decoded `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header for writes, and `Accept: application/json`. Send an `Origin` or `Referer` header on protected `/api` requests.
+
+| Request | Purpose |
+| --- | --- |
+| `POST /register` | Register with `name`, `email`, `password`, and `password_confirmation`. Starts a session and sends a signed verification link. |
+| `POST /login` | Start a session with `email` and `password`. |
+| `GET /me` | Read the signed-in account, verification timestamp, and seller and administrator flags. |
+| `POST /logout` | End the current session. |
+| `POST /email/verification-notification` | Resend the verification link for the signed-in account. |
+| `POST /forgot-password` | Request a reset link with `email`. The link opens a password reset form. |
+| `POST /reset-password` | Reset with `email`, `token`, `password`, and `password_confirmation`. |
+
+Verified users can read their own carts and orders at `/api/carts/{id}` and `/api/orders/{id}`. Seller owners can also read their seller profiles, offers, and seller orders at `/api/sellers/{id}`, `/api/offers/{id}`, and `/api/seller-orders/{id}`. Verified administrators can read across owners.
+
+Sail runs Mailpit at [localhost:8025](http://localhost:8025). The example environment routes mail to `mailpit:1025` via SMTP. If you already have a local `.env`, set `MAIL_MAILER=smtp`, `MAIL_HOST=mailpit`, and `MAIL_PORT=1025` to see verification and reset emails in the inbox.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
