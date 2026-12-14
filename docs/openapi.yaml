@@ -10,3 +10,71 @@ paths:
       responses:
         '200':
           description: App started.
+  /api/cart:
+    get:
+      operationId: showCart
+      summary: Read the verified buyer's cart.
+      responses:
+        '200':
+          description: The cart and its items. The cart ID is null before an item is added.
+  /api/cart/items:
+    post:
+      operationId: putCartItem
+      summary: Set the quantity of a sellable offer in the buyer's cart.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offer_id, quantity]
+              properties:
+                offer_id: { type: integer, minimum: 1 }
+                quantity: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: The updated cart.
+        '404':
+          description: The offer is unavailable.
+        '409':
+          description: The cart already has 50 distinct items.
+  /api/cart/items/{item}:
+    parameters:
+      - name: item
+        in: path
+        required: true
+        schema: { type: integer }
+    patch:
+      operationId: updateCartItem
+      summary: Change the quantity of an item in the buyer's cart.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: The updated cart.
+        '404':
+          description: The item does not exist in the buyer's cart.
+    delete:
+      operationId: removeCartItem
+      summary: Remove an item from the buyer's cart.
+      responses:
+        '204':
+          description: Item removed.
+        '404':
+          description: The item does not exist in the buyer's cart.
+  /api/checkout/quote:
+    post:
+      operationId: quoteCheckout
+      summary: Quote the verified buyer's entire cart for ten minutes.
+      responses:
+        '200':
+          description: Cart line prices and available stock, order currency and total in minor units, expiry, and an opaque quote token.
+        '409':
+          description: The cart is empty, mixes currencies, or contains an unavailable item or insufficient stock.
