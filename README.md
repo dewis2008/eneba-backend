@@ -58,8 +58,10 @@ From the same origin as the API, fetch `GET /sanctum/csrf-cookie` before submitt
 | `GET /me` | Read the signed-in account, verification timestamp, and seller and administrator flags. |
 | `POST /logout` | End the current session. |
 | `POST /email/verification-notification` | Resend the verification link for the signed-in account. |
-| `POST /forgot-password` | Request a reset link with `email`. The link opens a password reset form. |
+| `POST /forgot-password` | Request a reset link with `email`. The link opens the frontend password reset page. |
 | `POST /reset-password` | Reset with `email`, `token`, `password`, and `password_confirmation`. |
+
+Set `FRONTEND_URL` to the frontend base URL in each environment. The email link opens `/reset-password` on that frontend with `token` and `email` query parameters. The frontend submits those values with the new password to the backend and receives HTTP 204 on success.
 
 Verified users can read their own carts and orders at `/api/carts/{id}` and `/api/orders/{id}`. Seller owners can also read their seller profiles, offers, and seller orders at `/api/sellers/{id}`, `/api/offers/{id}`, and `/api/seller-orders/{id}`. Verified administrators can read across owners.
 

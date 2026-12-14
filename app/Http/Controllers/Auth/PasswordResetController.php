@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
-use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -26,14 +25,7 @@ class PasswordResetController
         ], 202);
     }
 
-    public function create(Request $request, string $token): View
-    {
-        $email = $request->query('email');
-
-        return view('auth.reset-password', ['email' => is_string($email) ? $email : '', 'token' => $token]);
-    }
-
-    public function store(Request $request): Response|View
+    public function store(Request $request): Response
     {
         $credentials = $request->validate([
             'token' => ['required', 'string'],
@@ -55,10 +47,6 @@ class PasswordResetController
             throw ValidationException::withMessages(['email' => __('This password reset link is invalid or expired.')]);
         }
 
-        if ($request->expectsJson()) {
-            return response()->noContent();
-        }
-
-        return view('auth.reset-password', ['reset' => true]);
+        return response()->noContent();
     }
 }

@@ -141,18 +141,24 @@ class AccountAuthenticationTest extends TestCase
         $this->assertGuest('web');
     }
 
-    public function test_a_password_reset_email_opens_the_form_and_the_token_can_only_be_used_once(): void
+    public function test_a_password_reset_email_links_to_the_frontend_and_the_token_can_only_be_used_once(): void
     {
-        $user = User::factory()->create(['password' => 'original-password']);
+        config(['app.frontend_url' => 'https://frontend.example.test/']);
+
+        $user = User::factory()->create([
+            'email' => 'buyer+reset@example.test',
+            'password' => 'original-password',
+        ]);
         $anotherUser = User::factory()->create(['password' => 'different-original']);
         Notification::fake();
 
         $this->postJson('/forgot-password', ['email' => $user->email])->assertAccepted();
 
         $notification = Notification::sent($user, ResetPassword::class)->sole();
-        $this->get($notification->toMail($user)->actionUrl)
-            ->assertOk()
-            ->assertSee('Confirm new password');
+        $this->assertSame(
+            'https://frontend.example.test/reset-password?token='.$notification->token.'&email=buyer%2Breset%40example.test',
+            $notification->toMail($user)->actionUrl,
+        );
 
         $payload = [
             'email' => $user->email,

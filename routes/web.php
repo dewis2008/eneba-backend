@@ -16,7 +16,6 @@ Route::middleware('guest:web')->group(function () {
 });
 
 Route::post('/forgot-password', [PasswordResetController::class, 'send'])->middleware('throttle:6,1,password-email')->name('password.email');
-Route::get('/reset-password/{token}', [PasswordResetController::class, 'create'])->name('password.reset');
 Route::post('/reset-password', [PasswordResetController::class, 'store'])->middleware('throttle:6,1,password-update')->name('password.update');
 
 Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
