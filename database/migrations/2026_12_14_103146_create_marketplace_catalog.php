@@ -9,18 +9,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::table('users')->whereNull('created_at')->update([
-            'created_at' => DB::raw('COALESCE(updated_at, CURRENT_TIMESTAMP)'),
-        ]);
-        DB::table('users')->whereNull('updated_at')->update([
-            'updated_at' => DB::raw('created_at'),
-        ]);
-
         Schema::table('users', function (Blueprint $table) {
             $table->boolean('is_admin')->default(false);
             $table->dateTime('email_verified_at')->nullable()->change();
-            $table->dateTime('created_at')->change();
-            $table->dateTime('updated_at')->change();
+            $table->dateTime('created_at')->nullable()->change();
+            $table->dateTime('updated_at')->nullable()->change();
         });
 
         Schema::create('sellers', function (Blueprint $table) {
