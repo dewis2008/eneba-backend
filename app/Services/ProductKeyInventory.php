@@ -15,11 +15,6 @@ use SensitiveParameter;
 
 class ProductKeyInventory
 {
-    public static function platformIdentifier(string $platform): string
-    {
-        return mb_strtoupper(Str::trim($platform), 'UTF-8');
-    }
-
     public static function keyValue(#[SensitiveParameter] mixed $input): ?string
     {
         if (! is_string($input)) {
@@ -36,7 +31,7 @@ class ProductKeyInventory
     public function store(Offer $offer, #[SensitiveParameter] string $key): ProductKey
     {
         try {
-            return $this->write($offer, fn (Offer $locked, string $platform, string $secret) => $this->create($locked, $platform, $secret, $key));
+            return $this->write($offer, fn (Offer $locked, int $platformId, string $secret) => $this->create($locked, $platformId, $secret, $key));
         } catch (UniqueConstraintViolationException) {
             abort(409, 'This key is already in inventory for this platform.');
         }
@@ -45,7 +40,7 @@ class ProductKeyInventory
     /** @param array<int, string|null> $rows */
     public function import(Offer $offer, #[SensitiveParameter] array $rows): array
     {
-        return $this->write($offer, function (Offer $locked, string $platform, string $secret) use ($rows): array {
+        return $this->write($offer, function (Offer $locked, int $platformId, string $secret) use ($rows): array {
             $imported = 0;
             $rejected = [];
 
@@ -59,7 +54,7 @@ class ProductKeyInventory
                 }
 
                 try {
-                    $this->create($locked, $platform, $secret, $key);
+                    $this->create($locked, $platformId, $secret, $key);
                     $imported++;
                 } catch (UniqueConstraintViolationException) {
                     $rejected[] = ['row' => $number, 'reason' => 'duplicate'];
@@ -77,30 +72,22 @@ class ProductKeyInventory
             $locked = Offer::lockForUpdate()->findOrFail($offer->id);
             abort_if($locked->status === OfferStatus::Archived, 409, 'Archived offers cannot accept new keys.');
 
-            $configured = config('inventory.hmac_secret');
-            $secret = is_string($configured) && str_starts_with($configured, 'base64:')
-                ? base64_decode(substr($configured, 7), strict: true)
-                : false;
-            abort_unless(
-                $secret !== false && strlen($secret) === 32 && ! hash_equals(Crypt::getKey(), $secret),
-                503,
-                'Product key inventory writes are unavailable.',
-            );
+            $secret = ProductKeyFingerprint::secret();
+            abort_if($secret === null, 503, 'Product key inventory writes are unavailable.');
 
-            return $insert($locked, self::platformIdentifier($product->platform), $secret);
+            return $insert($locked, ProductKeyPlatform::idFor($product->platform), $secret);
         }, attempts: 3);
     }
 
     private function create(
         Offer $offer,
-        string $platform,
+        int $platformId,
         #[SensitiveParameter] string $secret,
         #[SensitiveParameter] string $key,
     ): ProductKey {
-        $message = json_encode([$platform, mb_strtoupper($key, 'UTF-8')], JSON_THROW_ON_ERROR);
         $record = $offer->keys()->make();
         $record->encrypted_key = Crypt::encryptString($key);
-        $record->key_fingerprint = hash_hmac('sha256', $message, $secret, binary: true);
+        $record->key_fingerprint = ProductKeyFingerprint::make($platformId, $key, $secret);
         $record->save();
 
         return $record;

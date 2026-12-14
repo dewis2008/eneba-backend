@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ProductStatus;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
-use App\Services\ProductKeyInventory;
 use App\Support\CatalogFilters;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -80,7 +79,7 @@ class ProductController
         $product->fill($fields);
 
         if ($product->exists && $product->isDirty('platform')
-            && ProductKeyInventory::platformIdentifier($product->getOriginal('platform')) !== ProductKeyInventory::platformIdentifier($product->platform)
+            && ! Product::whereKey($product->id)->onPlatform($product->platform)->exists()
             && $product->offers()->has('keys')->exists()) {
             abort(409, 'The platform cannot change after keys have been added.');
         }

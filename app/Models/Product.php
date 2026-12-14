@@ -31,6 +31,12 @@ class Product extends Model
     }
 
     #[Scope]
+    protected function onPlatform(Builder $query, string $platform): void
+    {
+        $query->where('platform', $platform);
+    }
+
+    #[Scope]
     protected function search(Builder $query, string $term): void
     {
         CatalogFilters::search($query, $term, 'name', 'slug');

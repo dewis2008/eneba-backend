@@ -33,7 +33,7 @@ class ProductKeyController
 
     public function store(Request $request, Offer $offer, ProductKeyInventory $inventory): ProductKeyResource
     {
-        $key = ProductKeyInventory::keyValue($request->input('key'));
+        $key = ProductKeyInventory::keyValue($request->isJson() ? $request->json('key') : $request->post('key'));
 
         if ($key === null) {
             throw ValidationException::withMessages(['key' => 'Enter a key of up to 255 bytes without control characters.']);

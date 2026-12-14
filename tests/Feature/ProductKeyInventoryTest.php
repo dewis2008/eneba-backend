@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Tests\Fixtures\CatalogRecords;
 use Tests\TestCase;
 
@@ -41,7 +42,8 @@ class ProductKeyInventoryTest extends TestCase
         $this->assertSame($offer, $record->offer_id);
         $this->assertNotSame('AbC-123', $record->encrypted_key);
         $this->assertSame('AbC-123', Crypt::decryptString($record->encrypted_key));
-        $this->assertSame(hash_hmac('sha256', '["PC","ABC-123"]', self::HMAC_SECRET, true), $record->key_fingerprint);
+        $platformId = DB::table('product_key_platforms')->where('name', 'PC')->soleValue('id');
+        $this->assertSame(hash_hmac('sha256', json_encode([(int) $platformId, 'ABC-123']), self::HMAC_SECRET, true), $record->key_fingerprint);
 
         $this->getJson("/api/offers/{$offer}/keys?per_page=1")->assertOk()
             ->assertJsonPath('data', [['id' => $id, 'status' => 'available']])
@@ -81,6 +83,110 @@ class ProductKeyInventoryTest extends TestCase
         $this->signInAs($secondOwner);
         $this->postJson("/api/offers/{$otherPlatform}/keys", ['key' => 'ABC-123'])->assertCreated();
         $this->assertDatabaseCount('product_keys', 4);
+    }
+
+    public function test_manual_entry_reads_the_key_only_from_the_request_body(): void
+    {
+        $owner = User::factory()->create();
+        $offer = $this->createOwnedOffer($owner);
+        $this->signInAs($owner);
+        $url = "/api/offers/{$offer}/keys";
+
+        $this->postJson($url.'?key=QUERY-ONLY')->assertUnprocessable()->assertJsonValidationErrors('key');
+        $this->post($url.'?key=QUERY-ONLY', [], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('key');
+        $this->assertDatabaseCount('product_keys', 0);
+
+        $this->postJson($url, ['key' => 'JSON-KEY'])->assertCreated();
+        $this->post($url, ['key' => 'FORM-KEY'], ['Accept' => 'application/json'])->assertCreated();
+    }
+
+    public function test_csv_import_keeps_processing_after_an_unclosed_quote(): void
+    {
+        $owner = User::factory()->create();
+        $offer = $this->createOwnedOffer($owner);
+        $this->signInAs($owner);
+
+        $this->upload($offer, "key\r\nBEFORE\r\n\"unclosed\r\nAFTER\r\n\"COMMA,KEY\"\r\n\"QUOTED\"\"KEY\"")
+            ->assertOk()->assertExactJson([
+                'imported' => 4,
+                'rejected' => [['row' => 3, 'reason' => 'invalid']],
+            ]);
+
+        $this->postJson("/api/offers/{$offer}/keys", ['key' => 'AFTER'])->assertConflict();
+        $this->assertDatabaseCount('product_keys', 4);
+    }
+
+    public function test_inventory_and_catalog_use_the_same_platform_identity(): void
+    {
+        $firstOwner = User::factory()->create();
+        $product = $this->createProduct('first-game', ['platform' => 'PlayStátion']);
+        $firstOffer = $this->createOffer($product, $this->createSeller('first-shop', ['owner_user_id' => $firstOwner->id]));
+        $secondOwner = User::factory()->create();
+        $secondOffer = $this->createOwnedOffer($secondOwner, 'second-game', 'PlayStation');
+
+        $this->getJson('/api/products?platform=playstation')->assertOk()->assertJsonCount(2, 'data');
+
+        $this->signInAs($firstOwner);
+        $this->postJson("/api/offers/{$firstOffer}/keys", ['key' => 'SHARED-KEY'])->assertCreated();
+
+        $this->signInAs(User::factory()->create(['is_admin' => true]));
+        $this->patchJson("/api/admin/products/{$product}", ['platform' => 'PlayStation'])
+            ->assertOk()->assertJsonPath('data.platform', 'PlayStation');
+
+        $this->signInAs($secondOwner);
+        $this->upload($secondOffer, "key\nSHARED-KEY\n")->assertOk()->assertExactJson([
+            'imported' => 0,
+            'rejected' => [['row' => 2, 'reason' => 'duplicate']],
+        ]);
+
+        $this->assertDatabaseCount('product_keys', 1);
+    }
+
+    public function test_platform_migration_keeps_legacy_inactive_keys_in_the_duplicate_check(): void
+    {
+        $owner = User::factory()->create();
+        $oldOffer = $this->createOwnedOffer($owner, 'first-game', 'PlayStátion');
+        $targetOffer = $this->createOwnedOffer($owner, 'second-game', 'PlayStation');
+        $encrypted = Crypt::encryptString('LEGACY-KEY');
+        $id = $this->addKey($oldOffer, [
+            'status' => 'inactive',
+            'encrypted_key' => $encrypted,
+            'key_fingerprint' => hash_hmac('sha256', json_encode(['PLAYSTÁTION', 'LEGACY-KEY']), self::HMAC_SECRET, true),
+        ]);
+
+        $migration = require database_path('migrations/2026_12_14_150000_resolve_product_key_platforms.php');
+        $migration->up();
+
+        $this->signInAs($owner);
+        $this->postJson("/api/offers/{$targetOffer}/keys", ['key' => 'LEGACY-KEY'])->assertConflict();
+        $this->assertDatabaseHas('product_keys', ['id' => $id, 'status' => 'inactive', 'encrypted_key' => $encrypted]);
+        $this->assertDatabaseCount('product_keys', 1);
+    }
+
+    public function test_platform_migration_rolls_back_if_legacy_keys_now_match(): void
+    {
+        $owner = User::factory()->create();
+        $oldFingerprints = [];
+
+        foreach (['PlayStátion', 'PlayStation'] as $index => $platform) {
+            $offer = $this->createOwnedOffer($owner, "game-{$index}", $platform);
+            $oldFingerprint = hash_hmac('sha256', json_encode([mb_strtoupper($platform, 'UTF-8'), 'LEGACY-KEY']), self::HMAC_SECRET, true);
+            $id = $this->addKey($offer, [
+                'encrypted_key' => Crypt::encryptString('LEGACY-KEY'),
+                'key_fingerprint' => $oldFingerprint,
+            ]);
+            $oldFingerprints[$id] = $oldFingerprint;
+        }
+
+        $migration = require database_path('migrations/2026_12_14_150000_resolve_product_key_platforms.php');
+        $this->assertThrows($migration->up(...), RuntimeException::class, 'Existing inventory contains duplicate keys');
+
+        foreach ($oldFingerprints as $id => $fingerprint) {
+            $this->assertSame($fingerprint, DB::table('product_keys')->find($id)->key_fingerprint);
+        }
+
+        $this->assertDatabaseCount('product_key_platforms', 0);
     }
 
     public function test_inventory_is_isolated_across_sellers_and_offers(): void

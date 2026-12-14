@@ -40,20 +40,17 @@ class ProductKeyCsv
     /** @param resource $stream */
     private function readField($stream): string|false|null
     {
-        $offset = ftell($stream);
-        $fields = fgetcsv($stream, escape: '');
+        $line = fgets($stream);
 
-        if ($fields === false) {
+        if ($line === false) {
             return false;
         }
 
-        if (count($fields) !== 1 || $fields[0] === null) {
-            return null;
-        }
+        // A key occupies one line. An unclosed quote must not consume the next key.
+        $record = rtrim($line, "\r\n");
 
-        // fgetcsv also accepts an unclosed quote. Import only complete CSV records.
-        $raw = rtrim(stream_get_contents($stream, ftell($stream) - $offset, $offset), "\r\n");
-
-        return preg_match('/\A(?:"(?:[^"]|"")*"|[^",\r\n]*)\z/', $raw) === 1 ? $fields[0] : null;
+        return preg_match('/\A(?:"(?:[^"\r\n]++|"")*"|[^",\r\n]*)\z/', $record) === 1
+            ? str_getcsv($record, escape: '')[0]
+            : null;
     }
 }

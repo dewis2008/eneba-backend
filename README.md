@@ -74,9 +74,11 @@ Sail runs Mailpit at [localhost:8025](http://localhost:8025). The example enviro
 
 Set `PRODUCT_KEY_HMAC_SECRET` to an independent, stable secret of 32 random bytes, encoded as `base64:<value>`. Generate it once for each inventory database and use the same value across all instances that write to that database. Keep it separate from `APP_KEY`, which Laravel uses to encrypt stored key values. If you rotate `APP_KEY`, retain the old encryption keys in `APP_PREVIOUS_KEYS` until the corresponding data has been re-encrypted.
 
-Verified seller owners can add a key with `POST /api/offers/{offer}/keys` and import a multipart `file` with `POST /api/offers/{offer}/keys/import`. CSV files have a single `key` header and can contain up to 1,000 data records and 1 MiB. Imports report each rejected record by number, counting the header as record 1.
+When upgrading an installation with existing inventory, pause inventory writes while migrating and keep its existing HMAC secret and encryption keys configured. The migration recomputes fingerprints for existing keys. If two existing keys now match on the same platform, the fingerprint updates roll back so the duplicate can be reconciled before retrying.
 
-Use `GET /api/offers/{offer}/keys` to see key IDs, statuses, and total and available stock. Use `DELETE /api/offers/{offer}/keys/{key}` to deactivate an available, unassigned key. Keys stay unique by platform even after deactivation.
+Verified seller owners can add a key with `POST /api/offers/{offer}/keys` by sending `key` in the request body. They can also import a multipart `file` with `POST /api/offers/{offer}/keys/import`. CSV files have a single `key` header and one key per line, with a limit of 1,000 data lines and 1 MiB. Imports report each rejected line by number, counting the header as line 1.
+
+Use `GET /api/offers/{offer}/keys` to see key IDs, statuses, and total and available stock. Use `DELETE /api/offers/{offer}/keys/{key}` to deactivate an available, unassigned key. Keys stay unique by platform even after deactivation. Inventory and the catalog use the same platform comparison rules.
 
 ## About Laravel
 
