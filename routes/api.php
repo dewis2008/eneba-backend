@@ -14,6 +14,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderKeyController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductKeyController;
+use App\Http\Controllers\SellerConnectController;
 use App\Http\Controllers\SellerOfferController;
 use App\Http\Controllers\SellerOrdersController;
 use App\Http\Controllers\StripeWebhookController;
@@ -112,6 +113,10 @@ Route::prefix('api')->group(function () {
             Route::post('/orders', [OrderController::class, 'store']);
             Route::post('/orders/{order}/items/{item}/keys/{key}/reveal', [OrderKeyController::class, 'reveal'])
                 ->whereNumber(['order', 'item', 'key'])->can('revealKey', 'order');
+            Route::prefix('/sellers/{seller}/connect')->where(['seller' => '[0-9]+'])->can('manageTransfers', 'seller')->group(function () {
+                Route::get('/', [SellerConnectController::class, 'show']);
+                Route::post('/onboarding', [SellerConnectController::class, 'store'])->middleware('throttle:10,1,connect-onboarding');
+            });
             Route::get('/sellers/{seller}/orders', [SellerOrdersController::class, 'index'])
                 ->whereNumber('seller')->can('listOrders', 'seller');
             Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])->can('pay', 'order');

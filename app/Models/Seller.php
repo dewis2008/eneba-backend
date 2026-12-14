@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['display_name', 'slug', 'status'])]
-#[Hidden(['payout_provider', 'provider_account_id'])]
+#[Hidden(['payout_provider', 'provider_account_id', 'connect_request_key', 'connect_started_at'])]
 #[UsePolicy(SellerResourcePolicy::class)]
 class Seller extends Model
 {
@@ -23,7 +23,7 @@ class Seller extends Model
 
     protected function casts(): array
     {
-        return ['status' => SellerStatus::class];
+        return ['status' => SellerStatus::class, 'connect_started_at' => 'datetime'];
     }
 
     public function activeTransferHolds(): HasMany
