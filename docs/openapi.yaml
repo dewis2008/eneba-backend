@@ -202,6 +202,83 @@ paths:
         '503':
           description: Stripe Connect test mode is unavailable.
 
+  /api/sellers/{seller}/balance:
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: showSellerBalance
+      summary: Read the verified owner's available ledger balances by currency.
+      responses:
+        '200':
+          description: The data object contains balances (currency and available_minor) and transfers_paused. Pending transfers already reduce the available balance.
+        '404':
+          description: The seller is unavailable to this account.
+  /api/sellers/{seller}/transfers:
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: listSellerTransfers
+      summary: List the verified owner's Stripe Transfers, newest first.
+      parameters:
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Paginated transfer records with status, amount, currency, and Stripe transfer ID when available.
+        '404':
+          description: The seller is unavailable to this account.
+    post:
+      operationId: requestSellerTransfer
+      summary: Debit the seller's available balance and queue a Stripe test-mode Transfer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_minor, currency]
+              properties:
+                amount_minor: { type: integer, minimum: 1, maximum: 99999999 }
+                currency: { type: string, pattern: '^[A-Za-z]{3}$', example: EUR }
+      responses:
+        '202':
+          description: The transfer was requested. The data object is the pending transfer record.
+        '404':
+          description: The seller is unavailable to this account.
+        '409':
+          description: The balance is insufficient, onboarding is incomplete, or transfers are paused.
+        '422':
+          description: The amount or currency format is invalid.
+        '502':
+          description: Stripe account status is unavailable.
+        '503':
+          description: Stripe Connect test mode is unavailable.
+  /api/sellers/{seller}/transfers/{transfer}:
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema: { type: integer }
+      - name: transfer
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: showSellerTransfer
+      summary: Read a Stripe Transfer scoped to the verified owner and seller.
+      responses:
+        '200':
+          description: The data object contains id, status (pending, sent, failed, or reversed), amount_minor, currency, stripe_transfer_id, created_at, and requires_reconciliation.
+        '404':
+          description: The seller or transfer is unavailable to this account.
+
   /api/sellers/{seller}/orders:
     get:
       operationId: listSellerOrders

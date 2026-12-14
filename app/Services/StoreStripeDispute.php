@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\RefundStatus;
 use App\Models\Payment;
 use App\Models\PaymentDispute;
+use App\Models\Seller;
 use Illuminate\Support\Carbon;
 
 class StoreStripeDispute
@@ -98,12 +99,13 @@ class StoreStripeDispute
             'overlap_refund_ids' => array_values(array_unique([...($dispute->overlap_refund_ids ?? []), ...$refunds->modelKeys()])),
         ]);
 
-        foreach ($refunds as $refund) {
-            $sellers = $refund->items->isEmpty() ? $payment->order->sellerOrders()->pluck('seller_id') : $refund->items->pluck('seller_id');
+        $sellers = $refunds->flatMap(fn ($refund) => $refund->items->isEmpty()
+            ? $payment->order->sellerOrders()->pluck('seller_id')
+            : $refund->items->pluck('seller_id'))->unique();
+        Seller::whereKey($sellers->all())->orderBy('id')->lockForUpdate()->get(['id']);
 
-            foreach ($sellers->unique() as $seller) {
-                $dispute->holds()->updateOrCreate(['seller_id' => $seller], ['released_at' => null]);
-            }
+        foreach ($sellers as $seller) {
+            $dispute->holds()->updateOrCreate(['seller_id' => $seller], ['released_at' => null]);
         }
 
         return true;

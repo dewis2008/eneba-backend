@@ -4,8 +4,11 @@ use App\Enums\RefundStatus;
 use App\Jobs\CloseStripeCheckoutSessions;
 use App\Jobs\ReconcileStripeDispute;
 use App\Jobs\ReleaseExpiredReservations;
+use App\Jobs\SubmitStripeTransfer;
 use App\Models\Order;
 use App\Models\PaymentDispute;
+use App\Models\Payout;
+use App\Models\Seller;
 use App\Models\StripePaymentCapture;
 use App\Services\FulfillOrder;
 use App\Services\ReverseUnusedCapture;
@@ -44,3 +47,15 @@ Artisan::command('disputes:reconcile', function (): void {
 })->purpose('Retry Stripe reconciliation for disputes overlapping refunds');
 
 Schedule::command('disputes:reconcile')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('transfers:submit-pending', function (): void {
+    Payout::where('provider', Payout::PROVIDER)->where('status', Payout::PENDING)->whereNull('provider_payout_id')
+        ->where(fn ($query) => $query->whereNull('submission_started_at')
+            ->orWhere('submission_started_at', '>', now()->subHours(Payout::RETRY_HOURS)))
+        ->whereExists(fn ($query) => $query->select('id')->from('seller_ledger_entries')
+            ->whereColumn('payout_id', 'payouts.id')->where('kind', 'transfer'))
+        ->whereIn('seller_id', Seller::active()->transfersAllowed()->select('id'))
+        ->select('id')->eachById(fn (Payout $payout) => SubmitStripeTransfer::dispatch($payout->id));
+})->purpose('Resume pending Stripe Transfers within the provider idempotency window');
+
+Schedule::command('transfers:submit-pending')->everyFiveMinutes()->withoutOverlapping();
