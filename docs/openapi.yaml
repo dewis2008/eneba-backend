@@ -79,6 +79,16 @@ paths:
         '409':
           description: The cart is empty, mixes currencies, or contains an unavailable item or insufficient stock.
   /api/orders:
+    get:
+      operationId: listBuyerOrders
+      summary: List the verified buyer's orders.
+      parameters:
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Paginated orders with seller groups and item snapshots. Fulfilled items include key IDs and reveal timestamps.
     post:
       operationId: createOrder
       summary: Reserve stock and place a pending order for the verified buyer.
@@ -152,3 +162,60 @@ paths:
           description: The signed event was recorded or had already been received.
         '400':
           description: The signature, event format, or Stripe mode was invalid.
+
+  /api/sellers/{seller}/orders:
+    get:
+      operationId: listSellerOrders
+      summary: List order groups owned by the verified seller.
+      parameters:
+        - name: seller
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Paginated order groups with that seller's items and saved proceeds.
+        '404':
+          description: The seller is unavailable to this account.
+  /api/orders/{order}/items/{item}/keys/{key}/reveal:
+    post:
+      operationId: revealOrderKey
+      summary: Reveal a sold key from a fulfilled order owned by the buyer.
+      parameters:
+        - name: order
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: item
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: key
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: The decrypted key and the timestamp of its first reveal.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'no-store, private' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [key, revealed_at]
+                    properties:
+                      key: { type: string }
+                      revealed_at: { type: string, format: date-time }
+        '404':
+          description: The buyer does not own the order, the item does not belong to it, or the key does not belong to the item.
+        '409':
+          description: The key is unavailable for reveal until the order is fulfilled and the key is sold.

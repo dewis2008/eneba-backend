@@ -11,7 +11,12 @@ class BuyerResourcePolicy
 {
     public function pay(User $user, Order $order): Response
     {
-        return $user->id === $order->user_id ? Response::allow() : Response::denyAsNotFound();
+        return $this->ownerAccess($user, $order);
+    }
+
+    public function revealKey(User $user, Order $order): Response
+    {
+        return $this->ownerAccess($user, $order);
     }
 
     public function view(User $user, Cart|Order $resource): Response
@@ -20,5 +25,10 @@ class BuyerResourcePolicy
         return $user->is_admin || $user->id === $resource->user_id
             ? Response::allow()
             : Response::denyAsNotFound();
+    }
+
+    private function ownerAccess(User $user, Order $order): Response
+    {
+        return $user->id === $order->user_id ? Response::allow() : Response::denyAsNotFound();
     }
 }

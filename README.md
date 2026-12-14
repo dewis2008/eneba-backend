@@ -88,9 +88,11 @@ The checkout API quotes the whole cart and supports one currency per order. A qu
 
 Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` for the same Stripe environment. Subscribe a snapshot webhook to `payment_intent.succeeded` at `POST /api/webhooks/stripe`. For local testing, forward that event with `stripe listen --events payment_intent.succeeded --forward-to localhost:8000/api/webhooks/stripe` and use the listener's signing secret. Run the queue worker and scheduler.
 
-As the buyer, send `POST /api/orders/{order}/payments`, then poll `GET /api/orders/{order}/payments/{payment}` for a Checkout URL. Stripe's browser redirect is informational. The verified webhook confirms the order and marks its reserved keys sold. Stripe sessions can outlast the 15-minute order reservation, so a scheduled job also closes sessions whose orders no longer accept payment.
+As the buyer, send `POST /api/orders/{order}/payments`, then poll `GET /api/orders/{order}/payments/{payment}` for a Checkout URL. Stripe's browser redirect is informational. The verified webhook confirms and fulfills the order, marks its reserved keys sold, and credits each seller's saved proceeds in the same transaction. Stripe sessions can outlast the 15-minute order reservation, so a scheduled job also closes sessions whose orders no longer accept payment.
 
 The `stripe_payment_captures` table records each Stripe PaymentIntent once. A populated `reconciliation_reason` flags a capture for manual review. This includes late or additional captures, mismatched totals or currencies, and captures for which the reservation had already been released.
+
+Each nonzero seller group posts one sale to the seller ledger. Earnings become available when fulfillment commits. For orders confirmed before this release, run `php artisan orders:fulfill-confirmed` to fulfill them and post their sales.
 
 ## About Laravel
 

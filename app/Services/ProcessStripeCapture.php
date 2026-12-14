@@ -9,12 +9,13 @@ use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\ProductKey;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ProcessStripeCapture
 {
+    public function __construct(private FulfillOrder $fulfillment) {}
+
     public function handle(int $eventId): void
     {
         DB::transaction(function () use ($eventId): void {
@@ -74,9 +75,7 @@ class ProcessStripeCapture
         // For automatic card captures this is when Stripe recorded success, not when delivery arrived.
         $capturedAt = Carbon::createFromTimestampUTC($timestamp);
         $reason = $this->reconciliationReason($order, $payment, $amount, $currency, $capturedAt, $intent['capture_method'] ?? null);
-        $keys = $reason === null ? $this->reservedKeys($order, $capturedAt) : null;
-
-        if ($reason === null && $keys === null) {
+        if ($reason === null && ! $this->hasReservation($order, $capturedAt)) {
             $reason = 'reservation_unavailable';
         }
 
@@ -94,12 +93,8 @@ class ProcessStripeCapture
 
         if ($reason === null) {
             $payment->update(['status' => PaymentStatus::Paid, 'provider_payment_id' => $intentId, 'paid_at' => $capturedAt]);
-            ProductKey::whereKey($keys->modelKeys())->update([
-                'status' => ProductKeyStatus::Sold,
-                'sold_at' => $capturedAt,
-                'reserved_until' => null,
-            ]);
             $order->update(['status' => Order::CONFIRMED, 'confirmed_payment_id' => $payment->id]);
+            $this->fulfillment->handle($order->id);
         } elseif ($payment->provider_payment_id === null) {
             $payment->update(['status' => PaymentStatus::Review, 'provider_payment_id' => $intentId, 'paid_at' => $capturedAt]);
         }
@@ -127,19 +122,16 @@ class ProcessStripeCapture
         };
     }
 
-    private function reservedKeys(Order $order, Carbon $capturedAt): ?Collection
+    private function hasReservation(Order $order, Carbon $capturedAt): bool
     {
         $items = $order->items()->get(['id', 'quantity']);
         $keys = ProductKey::whereIn('order_item_id', $items->modelKeys())->orderBy('id')->lockForUpdate()
             ->get(['id', 'order_item_id', 'status', 'reserved_until']);
         $counts = $keys->countBy('order_item_id');
 
-        if ($items->isEmpty() || $items->contains(fn ($item) => $counts->get($item->id) !== $item->quantity)
-            || $keys->contains(fn (ProductKey $key) => $key->status !== ProductKeyStatus::Reserved
-                || $key->reserved_until === null || $key->reserved_until->lte($capturedAt))) {
-            return null;
-        }
-
-        return $keys;
+        return $items->isNotEmpty()
+            && ! $items->contains(fn ($item) => $counts->get($item->id) !== $item->quantity)
+            && ! $keys->contains(fn (ProductKey $key) => $key->status !== ProductKeyStatus::Reserved
+                || $key->reserved_until === null || $key->reserved_until->lte($capturedAt));
     }
 }

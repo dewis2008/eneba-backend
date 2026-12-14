@@ -26,6 +26,11 @@ class SellerResourcePolicy
         return $this->ownerAccess($user, $resource);
     }
 
+    public function listOrders(User $user, Seller $seller): Response
+    {
+        return $this->ownerAccess($user, $seller);
+    }
+
     private function ownerAccess(User $user, Seller|Offer|SellerOrder $resource): Response
     {
         // Check the owner directly for sellers and through the seller relation for their records //

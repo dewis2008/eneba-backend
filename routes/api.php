@@ -10,9 +10,11 @@ use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CheckoutQuoteController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderKeyController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductKeyController;
 use App\Http\Controllers\SellerOfferController;
+use App\Http\Controllers\SellerOrdersController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Models\Cart;
 use App\Models\Offer;
@@ -102,7 +104,12 @@ Route::prefix('api')->group(function () {
             Route::patch('/cart/items/{item}', [CartController::class, 'update'])->whereNumber('item');
             Route::delete('/cart/items/{item}', [CartController::class, 'destroy'])->whereNumber('item');
             Route::post('/checkout/quote', [CheckoutQuoteController::class, 'store']);
+            Route::get('/orders', [OrderController::class, 'index']);
             Route::post('/orders', [OrderController::class, 'store']);
+            Route::post('/orders/{order}/items/{item}/keys/{key}/reveal', [OrderKeyController::class, 'reveal'])
+                ->whereNumber(['order', 'item', 'key'])->can('revealKey', 'order');
+            Route::get('/sellers/{seller}/orders', [SellerOrdersController::class, 'index'])
+                ->whereNumber('seller')->can('listOrders', 'seller');
             Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])->can('pay', 'order');
             Route::get('/orders/{order}/payments/{payment}', [PaymentController::class, 'show'])
                 ->whereNumber('payment')->can('pay', 'order');
