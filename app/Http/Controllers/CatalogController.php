@@ -2,25 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ListCatalogOffersRequest;
+use App\Http\Requests\ListCatalogProductsRequest;
 use App\Http\Resources\ProductResource;
 use App\Http\Resources\PublicOfferResource;
 use App\Models\Product;
-use App\Support\CatalogFilters;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Validation\Rule;
 
 class CatalogController
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(ListCatalogProductsRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->validate([
-            ...CatalogFilters::RULES,
-            'platform' => ['sometimes', 'required', 'string', 'max:50'],
-            'region' => ['sometimes', 'required', 'string', 'max:50'],
-            'edition' => ['sometimes', 'required', 'string', 'max:100'],
-        ]);
+        $filters = $request->validated();
 
         $products = Product::active()->orderBy('name')->orderBy('id');
 
@@ -46,18 +40,10 @@ class CatalogController
         return new ProductResource($this->activeProduct($slug));
     }
 
-    public function offers(Request $request, string $slug): AnonymousResourceCollection
+    public function offers(ListCatalogOffersRequest $request): AnonymousResourceCollection
     {
-        $product = $this->activeProduct($slug);
-        $filters = $request->validate([
-            ...CatalogFilters::RULES,
-            'seller' => ['sometimes', 'required', 'string', 'max:180'],
-            'currency' => ['required_with:min_price_minor,max_price_minor', 'filled', 'regex:/\A[A-Z]{3}\z/'],
-            'min_price_minor' => ['sometimes', 'integer', 'min:0'],
-            'max_price_minor' => [
-                'sometimes', 'integer', 'min:0', Rule::when($request->has('min_price_minor'), 'gte:min_price_minor'),
-            ],
-        ]);
+        $product = $request->product();
+        $filters = $request->validated();
 
         $offers = $product->offers()->sellable()->with('seller:id,display_name,slug')
             ->orderBy('currency')->orderBy('price_minor')->orderBy('id');

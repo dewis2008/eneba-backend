@@ -2,26 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\ProductKeyStatus;
+use App\Http\Requests\ImportProductKeysRequest;
+use App\Http\Requests\ListProductKeysRequest;
+use App\Http\Requests\StoreProductKeyRequest;
 use App\Http\Resources\ProductKeyResource;
 use App\Models\Offer;
-use App\Services\ProductKeyCsv;
 use App\Services\ProductKeyInventory;
-use App\Support\CatalogFilters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class ProductKeyController
 {
-    public function index(Request $request, Offer $offer): AnonymousResourceCollection
+    public function index(ListProductKeysRequest $request, Offer $offer): AnonymousResourceCollection
     {
-        $filters = $request->validate(Arr::only(CatalogFilters::RULES, ['page', 'per_page']));
+        $filters = $request->validated();
         $offer->loadCount(['keys', 'keys as available_keys_count' => fn (Builder $keys) => $keys->available()]);
         $keys = $offer->keys()->select(['id', 'status'])->orderBy('id');
 
@@ -31,39 +27,19 @@ class ProductKeyController
             ]]);
     }
 
-    public function store(Request $request, Offer $offer, ProductKeyInventory $inventory): ProductKeyResource
+    public function store(StoreProductKeyRequest $request, Offer $offer, ProductKeyInventory $inventory): ProductKeyResource
     {
-        $key = ProductKeyInventory::keyValue($request->isJson() ? $request->json('key') : $request->post('key'));
-
-        if ($key === null) {
-            throw ValidationException::withMessages(['key' => 'Enter a key of up to 255 bytes without control characters.']);
-        }
-
-        return new ProductKeyResource($inventory->store($offer, $key));
+        return new ProductKeyResource($inventory->store($offer, $request->validated('key')));
     }
 
-    public function import(Request $request, Offer $offer, ProductKeyCsv $csv, ProductKeyInventory $inventory): JsonResponse
+    public function import(ImportProductKeysRequest $request, Offer $offer, ProductKeyInventory $inventory): JsonResponse
     {
-        $fields = $request->validate(['file' => ['required', 'file', 'max:1024']]);
-
-        return response()->json($inventory->import($offer, $csv->read($fields['file'])));
+        return response()->json($inventory->import($offer, $request->rows()));
     }
 
-    public function destroy(Offer $offer, string $key): Response
+    public function destroy(Offer $offer, string $key, ProductKeyInventory $inventory): Response
     {
-        DB::transaction(function () use ($offer, $key): void {
-            $record = $offer->keys()->lockForUpdate()->findOrFail($key);
-            abort_if(
-                $record->order_item_id !== null || ! in_array($record->status, [ProductKeyStatus::Available, ProductKeyStatus::Inactive], true),
-                409,
-                'Only available, unassigned keys can be deactivated.',
-            );
-
-            if ($record->status === ProductKeyStatus::Available) {
-                $record->status = ProductKeyStatus::Inactive;
-                $record->save();
-            }
-        }, attempts: 3);
+        $inventory->deactivate($offer, $key);
 
         return response()->noContent();
     }

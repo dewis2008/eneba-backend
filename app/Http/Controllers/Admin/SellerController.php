@@ -3,26 +3,22 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\SellerStatus;
+use App\Http\Requests\Admin\ListSellersRequest;
+use App\Http\Requests\Admin\StoreSellerRequest;
+use App\Http\Requests\Admin\UpdateSellerRequest;
 use App\Http\Resources\SellerResource;
 use App\Models\Seller;
-use App\Models\User;
-use App\Support\CatalogFilters;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class SellerController
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(ListSellersRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->validate([
-            ...CatalogFilters::RULES,
-            'status' => ['sometimes', 'required', Rule::enum(SellerStatus::class)],
-        ]);
+        $filters = $request->validated();
 
         $sellers = Seller::orderBy('display_name')->orderBy('id');
 
@@ -42,14 +38,18 @@ class SellerController
         return new SellerResource(Seller::findOrFail($seller));
     }
 
-    public function store(Request $request): SellerResource
+    public function store(StoreSellerRequest $request): SellerResource
     {
-        return $this->saveSeller($request, new Seller);
+        $fields = $request->validated();
+        $seller = new Seller;
+        $seller->owner_user_id = (int) $fields['owner_user_id'];
+
+        return $this->saveSeller($seller, Arr::except($fields, 'owner_user_id'));
     }
 
-    public function update(Request $request, string $seller): SellerResource
+    public function update(UpdateSellerRequest $request): SellerResource
     {
-        return $this->saveSeller($request, Seller::findOrFail($seller));
+        return $this->saveSeller($request->seller(), $request->validated());
     }
 
     public function destroy(string $seller): Response
@@ -60,23 +60,10 @@ class SellerController
         return response()->noContent();
     }
 
-    private function saveSeller(Request $request, Seller $seller): SellerResource
+    private function saveSeller(Seller $seller, array $fields): SellerResource
     {
-        $required = $seller->exists ? ['sometimes', 'required'] : ['required'];
-        $ownerIdRule = is_string($request->input('owner_user_id')) ? 'integer' : 'integer:strict';
-        $fields = $request->validate([
-            'owner_user_id' => $seller->exists ? ['missing'] : ['required', $ownerIdRule, Rule::exists(User::class, 'id')],
-            'display_name' => [...$required, 'string', 'max:150'],
-            'slug' => [...$required, 'alpha_dash:ascii', 'lowercase', 'max:180', Rule::unique(Seller::class)->ignore($seller->id)],
-            'status' => ['sometimes', 'required', Rule::enum(SellerStatus::class)->only([SellerStatus::Pending, SellerStatus::Active, SellerStatus::Suspended])],
-        ]);
-
-        if (! $seller->exists) {
-            $seller->owner_user_id = (int) $fields['owner_user_id'];
-        }
-
         try {
-            $seller->fill(Arr::except($fields, 'owner_user_id'))->save();
+            $seller->fill($fields)->save();
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['slug' => __('validation.unique', ['attribute' => 'slug'])]);
         }

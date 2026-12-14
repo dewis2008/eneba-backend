@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -11,12 +12,9 @@ use Illuminate\Validation\ValidationException;
 
 class AuthenticatedSessionController
 {
-    public function store(Request $request): Response
+    public function store(LoginRequest $request): Response
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
-            'password' => ['required', 'string'],
-        ]);
+        $credentials = $request->validated();
 
         $credentials['email'] = Str::lower($credentials['email']);
 

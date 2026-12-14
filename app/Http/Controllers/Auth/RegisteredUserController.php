@@ -2,31 +2,20 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class RegisteredUserController
 {
-    public function store(Request $request): Response
+    public function store(RegisterRequest $request): Response
     {
-        if (is_string($email = $request->input('email'))) {
-            $request->merge(['email' => Str::lower($email)]);
-        }
-
-        $attributes = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class)],
-            'password' => ['required', 'string', 'confirmed', Password::defaults()],
-        ]);
+        $attributes = $request->validated();
 
         $attributes['password'] = Hash::make($attributes['password']);
 

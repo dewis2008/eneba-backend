@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\OfferStatus;
+use App\Enums\ProductKeyStatus;
 use App\Models\Offer;
 use App\Models\Product;
 use App\Models\ProductKey;
@@ -63,6 +64,23 @@ class ProductKeyInventory
 
             return ['imported' => $imported, 'rejected' => $rejected];
         });
+    }
+
+    public function deactivate(Offer $offer, string $keyId): void
+    {
+        DB::transaction(function () use ($offer, $keyId): void {
+            $record = $offer->keys()->lockForUpdate()->findOrFail($keyId);
+            abort_if(
+                $record->order_item_id !== null || ! in_array($record->status, [ProductKeyStatus::Available, ProductKeyStatus::Inactive], true),
+                409,
+                'Only available, unassigned keys can be deactivated.',
+            );
+
+            if ($record->status === ProductKeyStatus::Available) {
+                $record->status = ProductKeyStatus::Inactive;
+                $record->save();
+            }
+        }, attempts: 3);
     }
 
     private function write(Offer $offer, Closure $insert): ProductKey|array

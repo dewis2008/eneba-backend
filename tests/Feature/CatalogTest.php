@@ -52,6 +52,7 @@ class CatalogTest extends TestCase
         foreach (['inactive-game', 'missing-game'] as $slug) {
             $this->getJson("/api/products/{$slug}")->assertNotFound();
             $this->getJson("/api/products/{$slug}/offers")->assertNotFound();
+            $this->getJson("/api/products/{$slug}/offers?per_page=101")->assertNotFound();
         }
     }
 
