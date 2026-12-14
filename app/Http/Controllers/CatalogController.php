@@ -24,7 +24,11 @@ class CatalogController
 
         $products = Product::active()->orderBy('name')->orderBy('id');
 
-        foreach (['platform', 'region', 'edition'] as $field) {
+        if (isset($filters['platform'])) {
+            $products->onPlatform($filters['platform']);
+        }
+
+        foreach (['region', 'edition'] as $field) {
             if (isset($filters[$field])) {
                 $products->where($field, $filters[$field]);
             }

@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\ProductKeyController;
 use App\Http\Controllers\SellerOfferController;
 use App\Models\Cart;
 use App\Models\Offer;
@@ -73,6 +74,13 @@ Route::prefix('api')->group(function () {
             Route::post('/sellers/{seller}/offers', [SellerOfferController::class, 'store'])->can('manageOffers', 'seller');
             Route::patch('/offers/{offer}', [SellerOfferController::class, 'update'])->can('manageOffers', 'offer');
             Route::delete('/offers/{offer}', [SellerOfferController::class, 'destroy'])->can('manageOffers', 'offer');
+
+            Route::prefix('/offers/{offer}/keys')->can('manageOffers', 'offer')->group(function () {
+                Route::get('/', [ProductKeyController::class, 'index']);
+                Route::post('/', [ProductKeyController::class, 'store']);
+                Route::post('/import', [ProductKeyController::class, 'import']);
+                Route::delete('/{key}', [ProductKeyController::class, 'destroy'])->whereNumber('key');
+            });
 
             Route::get('/carts/{cart}', fn (Cart $cart) => $cart)->can('view', 'cart');
             Route::get('/orders/{order}', fn (Order $order) => $order)->can('view', 'order');
