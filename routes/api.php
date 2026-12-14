@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\RefundController;
 use App\Http\Controllers\Admin\SellerController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\EmailVerificationController;
@@ -104,6 +105,9 @@ Route::prefix('api')->group(function () {
             Route::patch('/cart/items/{item}', [CartController::class, 'update'])->whereNumber('item');
             Route::delete('/cart/items/{item}', [CartController::class, 'destroy'])->whereNumber('item');
             Route::post('/checkout/quote', [CheckoutQuoteController::class, 'store']);
+            Route::post('/admin/orders/{order}/refunds', [RefundController::class, 'store'])->whereNumber('order')->can('refund', 'order');
+            Route::get('/admin/orders/{order}/refunds/{refund}', [RefundController::class, 'show'])
+                ->whereNumber(['order', 'refund'])->can('refund', 'order');
             Route::get('/orders', [OrderController::class, 'index']);
             Route::post('/orders', [OrderController::class, 'store']);
             Route::post('/orders/{order}/items/{item}/keys/{key}/reveal', [OrderKeyController::class, 'reveal'])

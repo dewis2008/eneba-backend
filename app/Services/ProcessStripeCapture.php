@@ -8,13 +8,14 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\ProductKey;
+use App\Models\StripePaymentCapture;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ProcessStripeCapture
 {
-    public function __construct(private FulfillOrder $fulfillment) {}
+    public function __construct(private FulfillOrder $fulfillment, private ReverseUnusedCapture $reversals) {}
 
     public function handle(int $eventId): void
     {
@@ -65,7 +66,7 @@ class ProcessStripeCapture
         // Expiry and competing captures also take this order lock.
         $order = Order::lockForUpdate()->findOrFail($attempt->order_id);
         $payment = Payment::lockForUpdate()->findOrFail($attempt->id);
-        $known = DB::table('stripe_payment_captures')->where('stripe_intent_id', $intentId)->lockForUpdate()->first();
+        $known = StripePaymentCapture::where('stripe_intent_id', $intentId)->lockForUpdate()->first();
 
         if ($known !== null) {
             return $known->payment_id === $payment->id ? $payment->id : null;
@@ -79,7 +80,7 @@ class ProcessStripeCapture
             $reason = 'reservation_unavailable';
         }
 
-        DB::table('stripe_payment_captures')->insert([
+        $capture = StripePaymentCapture::create([
             'payment_id' => $payment->id,
             'order_id' => $order->id,
             'payment_event_id' => $event->id,
@@ -88,7 +89,6 @@ class ProcessStripeCapture
             'currency' => $currency,
             'captured_at' => $capturedAt,
             'reconciliation_reason' => $reason,
-            'created_at' => now(),
         ]);
 
         if ($reason === null) {
@@ -98,6 +98,8 @@ class ProcessStripeCapture
         } elseif ($payment->provider_payment_id === null) {
             $payment->update(['status' => PaymentStatus::Review, 'provider_payment_id' => $intentId, 'paid_at' => $capturedAt]);
         }
+
+        $this->reversals->handle($capture);
 
         return $payment->id;
     }
@@ -112,11 +114,11 @@ class ProcessStripeCapture
     ): ?string {
         return match (true) {
             $order->confirmed_payment_id !== null || $payment->provider_payment_id !== null => 'additional_capture',
+            $capturedAt->lt($payment->created_at) || $capturedAt->gt(now()->addMinutes(5)) => 'invalid_capture_time',
+            $capturedAt->gte($order->expires_at) => 'late_capture',
             (string) $order->total_minor !== (string) $amount || (string) $payment->amount_minor !== (string) $amount => 'amount_mismatch',
             $order->currency !== $currency || $payment->currency !== $currency => 'currency_mismatch',
             $captureMethod !== 'automatic' => 'unsupported_capture',
-            $capturedAt->lt($payment->created_at) || $capturedAt->gt(now()->addMinutes(5)) => 'invalid_capture_time',
-            $capturedAt->gte($order->expires_at) => 'late_capture',
             $order->status !== Order::PENDING => 'reservation_unavailable',
             default => null,
         };

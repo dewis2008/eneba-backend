@@ -19,6 +19,11 @@ class BuyerResourcePolicy
         return $this->ownerAccess($user, $order);
     }
 
+    public function refund(User $user, Order $order): Response
+    {
+        return $user->is_admin ? Response::allow() : Response::denyAsNotFound();
+    }
+
     public function view(User $user, Cart|Order $resource): Response
     {
         // Allow the buyer or an administrator to read the record and hide it from others //

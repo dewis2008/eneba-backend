@@ -5,17 +5,25 @@ namespace Tests\Feature;
 use App\Jobs\CreateStripeCheckoutSession;
 use App\Jobs\ProcessStripeWebhook;
 use App\Jobs\ReleaseExpiredReservations;
+use App\Jobs\SubmitStripeRefund;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
+use App\Models\Refund;
 use App\Models\User;
+use App\Services\ApplyStripeRefund;
 use App\Services\FulfillOrder;
 use App\Services\ProcessStripeCapture;
+use App\Services\ProcessStripeRefund;
+use App\Services\StripeRefundGateway;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\TestWith;
+use Stripe\ApiRequestor;
+use Stripe\HttpClient\ClientInterface;
 use Tests\Fixtures\CatalogRecords;
 use Tests\TestCase;
 
@@ -51,7 +59,7 @@ class StripeWebhookTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'pending']);
 
         $job = new ProcessStripeWebhook($inbox->id);
-        $job->handle(app(ProcessStripeCapture::class));
+        $job->handle(app(ProcessStripeCapture::class), app(ProcessStripeRefund::class));
         $order = $payment->order()->firstOrFail();
         $orderUpdatedAt = $order->updated_at;
         $item = $order->items()->sole();
@@ -72,13 +80,13 @@ class StripeWebhookTest extends TestCase
 
         $this->travel(1)->minute();
         $this->sendEvent($event)->assertNoContent();
-        $job->handle(app(ProcessStripeCapture::class));
+        $job->handle(app(ProcessStripeCapture::class), app(ProcessStripeRefund::class));
         $this->assertDatabaseCount('payment_events', 1);
         Queue::assertPushed(ProcessStripeWebhook::class, 1);
 
         $this->sendEvent([...$event, 'id' => 'evt_redelivery_different_id'])->assertNoContent();
         (new ProcessStripeWebhook(PaymentEvent::where('provider_event_id', 'evt_redelivery_different_id')->sole()->id))
-            ->handle(app(ProcessStripeCapture::class));
+            ->handle(app(ProcessStripeCapture::class), app(ProcessStripeRefund::class));
         $this->assertDatabaseCount('stripe_payment_captures', 1);
         $this->assertEquals($orderUpdatedAt, $order->fresh()->updated_at);
         $this->assertDatabaseHas('payment_events', ['id' => $inbox->id, 'status' => 'processed', 'payment_id' => $payment->id]);
@@ -135,7 +143,16 @@ class StripeWebhookTest extends TestCase
         $payment = $this->startPayment();
 
         $this->travel(15)->minutes();
-        $this->sendEvent($this->capture($payment))->assertNoContent();
+        $event = $this->capture($payment, fields: ['amount_received' => 1200]);
+        $this->sendEvent($event)->assertNoContent();
+        $this->sendEvent($event)->assertNoContent();
+
+        $refund = Refund::sole();
+        $this->assertSame(1200, $refund->amount_minor);
+        $this->assertSame('pi_test_fixture', $refund->stripeIntentId());
+        Queue::assertPushed(SubmitStripeRefund::class, fn ($job) => $job->refundId === $refund->id);
+        $this->assertDatabaseCount('refund_items', 0);
+        $this->assertDatabaseCount('seller_ledger_entries', 0);
 
         $this->assertDatabaseHas('stripe_payment_captures', [
             'payment_id' => $payment->id, 'reconciliation_reason' => 'late_capture',
@@ -213,6 +230,63 @@ class StripeWebhookTest extends TestCase
         $this->assertDatabaseCount('stripe_payment_captures', 2);
     }
 
+    public function test_an_additional_capture_refunds_its_own_intent_without_touching_the_sale_or_winning_balance(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+        $this->sendEvent($this->capture($payment, 'evt_winning_payment', 'pi_winning_payment'))->assertNoContent();
+        $additional = $this->capture($payment, 'evt_unused_payment', 'pi_unused_payment');
+        $this->sendEvent($additional)->assertNoContent();
+        $this->sendEvent([...$additional, 'id' => 'evt_unused_again'])->assertNoContent();
+
+        $refund = Refund::sole();
+        $this->assertSame($payment->id, $refund->payment_id);
+        $this->assertSame('pi_unused_payment', $refund->stripeIntentId());
+        $http = $this->mock(ClientInterface::class);
+        $http->shouldReceive('request')->once()->withArgs(function ($method, $url, $headers, $params) use ($refund) {
+            $this->assertSame('pi_unused_payment', $params['payment_intent']);
+            $this->assertSame(1000, $params['amount']);
+            $this->assertContains('Idempotency-Key: refund:'.$refund->request_key, $headers);
+
+            return true;
+        })->andReturn([json_encode([
+            'id' => 're_unused_payment',
+            'object' => 'refund',
+            'status' => 'succeeded',
+            'payment_intent' => 'pi_unused_payment',
+            'amount' => 1000,
+            'currency' => 'eur',
+            'metadata' => ['refund_ref' => $refund->request_key],
+        ], JSON_THROW_ON_ERROR), 200, []]);
+        $original = ApiRequestor::httpClient();
+        ApiRequestor::setHttpClient($http);
+
+        try {
+            $job = new SubmitStripeRefund($refund->id);
+            $job->handle(app(StripeRefundGateway::class), app(ApplyStripeRefund::class));
+            $job->handle(app(StripeRefundGateway::class), app(ApplyStripeRefund::class));
+        } finally {
+            ApiRequestor::setHttpClient($original);
+        }
+
+        $this->artisan('refunds:reverse-unused-captures')->assertSuccessful();
+        $this->assertDatabaseHas('refunds', ['id' => $refund->id, 'status' => 'succeeded']);
+        $this->assertDatabaseCount('refunds', 1);
+        $this->assertDatabaseCount('refund_items', 0);
+        $this->assertDatabaseCount('seller_ledger_entries', 1);
+        $this->assertDatabaseHas('seller_ledger_entries', ['kind' => 'sale', 'amount_minor' => 1000]);
+        $item = $payment->order->items()->sole();
+        $this->assertDatabaseHas('product_keys', ['status' => 'sold', 'order_item_id' => $item->id]);
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'paid', 'provider_payment_id' => 'pi_winning_payment']);
+
+        Auth::forgetGuards();
+        $this->actingAs(User::factory()->create(['is_admin' => true]), 'web');
+        $this->postJson("/api/admin/orders/{$payment->order_id}/refunds", [
+            'items' => [['order_item_id' => $item->id]],
+        ], ['Idempotency-Key' => 'return-winning-capture'])
+            ->assertAccepted()->assertJsonPath('data.amount_minor', 1000);
+    }
+
     public function test_one_capture_fulfills_both_sellers_and_posts_each_sale_once(): void
     {
         $this->freezeTime();
@@ -276,7 +350,7 @@ class StripeWebhookTest extends TestCase
 
     private function startPayment(?int $secondOffer = null): Payment
     {
-        Queue::fake([CreateStripeCheckoutSession::class]);
+        Queue::fake([CreateStripeCheckoutSession::class, SubmitStripeRefund::class]);
         $offer = $this->createOffer($this->createProduct('game'), $this->createSeller('shop'));
         $this->addKey($offer);
         $this->actingAs(User::factory()->create(), 'web');
