@@ -12,8 +12,6 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             $table->boolean('is_admin')->default(false);
             $table->dateTime('email_verified_at')->nullable()->change();
-            $table->dateTime('created_at')->nullable()->change();
-            $table->dateTime('updated_at')->nullable()->change();
         });
 
         Schema::create('sellers', function (Blueprint $table) {
@@ -90,8 +88,6 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             $table->dropColumn('is_admin');
             $table->timestamp('email_verified_at')->nullable()->change();
-            $table->timestamp('created_at')->nullable()->change();
-            $table->timestamp('updated_at')->nullable()->change();
         });
     }
 };
