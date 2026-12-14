@@ -23,11 +23,13 @@ return new class extends Migration
             $table->dateTime('updated_at');
 
             $table->unique(['provider', 'provider_payment_id']);
+            $table->unique(['id', 'order_id']);
         });
 
         Schema::create('refunds', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('payment_id')->constrained();
+            $table->foreignId('payment_id');
+            $table->foreignId('order_id');
             $table->string('provider_refund_id', 191)->nullable();
             $table->char('request_key', 36)->unique();
             $table->string('status', 9)->default('pending');
@@ -38,12 +40,17 @@ return new class extends Migration
             $table->dateTime('updated_at');
 
             $table->unique(['payment_id', 'provider_refund_id']);
+            $table->unique(['id', 'order_id']);
+            $table->foreign(['payment_id', 'order_id'], 'refunds_payment_order_fk')
+                ->references(['id', 'order_id'])->on('payments');
         });
 
         Schema::create('refund_items', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('refund_id')->constrained();
-            $table->foreignId('order_item_id')->constrained();
+            $table->foreignId('refund_id');
+            $table->foreignId('order_item_id');
+            $table->foreignId('order_id');
+            $table->foreignId('seller_id');
             $table->unsignedBigInteger('merchandise_minor');
             $table->unsignedBigInteger('tax_minor');
             $table->unsignedBigInteger('buyer_fee_minor');
@@ -53,6 +60,11 @@ return new class extends Migration
             $table->dateTime('updated_at');
 
             $table->unique(['refund_id', 'order_item_id']);
+            $table->unique(['id', 'seller_id']);
+            $table->foreign(['refund_id', 'order_id'], 'refund_items_refund_order_fk')
+                ->references(['id', 'order_id'])->on('refunds');
+            $table->foreign(['order_item_id', 'order_id', 'seller_id'], 'refund_items_order_item_order_seller_fk')
+                ->references(['id', 'order_id', 'seller_id'])->on('order_items');
         });
 
         Schema::create('payment_disputes', function (Blueprint $table) {
@@ -108,7 +120,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('seller_id')->constrained();
             $table->foreignId('seller_order_id')->nullable();
-            $table->foreignId('refund_item_id')->nullable()->constrained();
+            $table->foreignId('refund_item_id')->nullable();
             $table->foreignId('dispute_id')->nullable()->constrained('payment_disputes');
             $table->foreignId('payout_id')->nullable();
             $table->string('kind', 20);
@@ -121,6 +133,8 @@ return new class extends Migration
             $table->index(['seller_id', 'currency', 'available_at']);
             $table->foreign(['seller_order_id', 'seller_id'], 'seller_ledger_entries_seller_order_seller_fk')
                 ->references(['id', 'seller_id'])->on('seller_orders');
+            $table->foreign(['refund_item_id', 'seller_id'], 'seller_ledger_entries_refund_item_seller_fk')
+                ->references(['id', 'seller_id'])->on('refund_items');
             $table->foreign(['payout_id', 'seller_id'], 'seller_ledger_entries_payout_seller_fk')
                 ->references(['id', 'seller_id'])->on('payouts');
         });

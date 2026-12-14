@@ -34,11 +34,13 @@ return new class extends Migration
 
             $table->unique(['order_id', 'seller_id']);
             $table->unique(['id', 'seller_id']);
+            $table->unique(['id', 'order_id', 'seller_id']);
         });
 
         Schema::create('order_items', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_order_id');
+            $table->foreignId('order_id');
             $table->foreignId('offer_id');
             $table->foreignId('seller_id');
             $table->string('product_name');
@@ -56,8 +58,9 @@ return new class extends Migration
             $table->dateTime('updated_at');
 
             $table->unique(['id', 'offer_id']);
-            $table->foreign(['seller_order_id', 'seller_id'], 'order_items_seller_order_seller_fk')
-                ->references(['id', 'seller_id'])->on('seller_orders');
+            $table->unique(['id', 'order_id', 'seller_id']);
+            $table->foreign(['seller_order_id', 'order_id', 'seller_id'], 'order_items_seller_order_seller_fk')
+                ->references(['id', 'order_id', 'seller_id'])->on('seller_orders');
             $table->foreign(['offer_id', 'seller_id'], 'order_items_offer_seller_fk')
                 ->references(['id', 'seller_id'])->on('offers');
         });
