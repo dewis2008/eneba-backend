@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\CatalogController;
 use App\Models\Cart;
 use App\Models\Offer;
 use App\Models\Order;
@@ -23,6 +24,12 @@ Route::middleware('web')->group(function () {
 });
 
 Route::prefix('api')->group(function () {
+    Route::middleware('api')->group(function () {
+        Route::get('/products', [CatalogController::class, 'index']);
+        Route::get('/products/{slug}', [CatalogController::class, 'show']);
+        Route::get('/products/{slug}/offers', [CatalogController::class, 'offers']);
+    });
+
     Route::middleware('web')->group(function () {
         Route::middleware('guest:web')->group(function () {
             Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:6,1,register')->name('register');

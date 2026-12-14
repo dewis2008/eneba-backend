@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\CatalogFilters;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Product extends Model
+{
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
+    }
+
+    public function offers(): HasMany
+    {
+        return $this->hasMany(Offer::class);
+    }
+
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    #[Scope]
+    protected function search(Builder $query, string $term): void
+    {
+        $pattern = CatalogFilters::pattern($term);
+
+        $query->where(fn (Builder $search) => $search
+            ->whereLike('name', $pattern)
+            ->orWhereLike('slug', $pattern));
+    }
+}
