@@ -8,6 +8,7 @@ use App\Jobs\ReleaseExpiredReservations;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\User;
+use App\Services\FulfillOrder;
 use App\Services\ProcessStripeCapture;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,7 @@ class StripeWebhookTest extends TestCase
         ]);
     }
 
-    public function test_a_signed_test_mode_capture_confirms_once_and_marks_reserved_keys_sold(): void
+    public function test_a_signed_test_mode_capture_fulfills_once_and_marks_reserved_keys_sold(): void
     {
         $this->freezeTime();
         $payment = $this->startPayment();
@@ -56,7 +57,7 @@ class StripeWebhookTest extends TestCase
         $item = $order->items()->sole();
 
         $this->assertDatabaseHas('orders', [
-            'id' => $order->id, 'status' => 'confirmed', 'confirmed_payment_id' => $payment->id,
+            'id' => $order->id, 'status' => 'fulfilled', 'confirmed_payment_id' => $payment->id,
         ]);
         $this->assertDatabaseHas('payments', [
             'id' => $payment->id, 'status' => 'paid', 'provider_payment_id' => 'pi_test_first',
@@ -144,7 +145,7 @@ class StripeWebhookTest extends TestCase
         ]);
     }
 
-    public function test_a_timely_capture_can_confirm_after_the_deadline_while_the_reservation_remains(): void
+    public function test_a_timely_capture_can_fulfill_after_the_deadline_while_the_reservation_remains(): void
     {
         $this->freezeTime();
         $payment = $this->startPayment();
@@ -153,7 +154,7 @@ class StripeWebhookTest extends TestCase
         $this->travel(16)->minutes();
         $this->sendEvent($event)->assertNoContent();
 
-        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'confirmed']);
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'fulfilled']);
         $this->assertDatabaseHas('stripe_payment_captures', ['payment_id' => $payment->id, 'reconciliation_reason' => null]);
     }
 
@@ -203,7 +204,7 @@ class StripeWebhookTest extends TestCase
         $this->sendEvent($this->capture($winner, 'evt_winner', 'pi_test_winner'))->assertNoContent();
         $this->sendEvent($this->capture($other, 'evt_extra', 'pi_test_extra'))->assertNoContent();
 
-        $this->assertDatabaseHas('orders', ['id' => $winner->order_id, 'status' => 'confirmed', 'confirmed_payment_id' => $winner->id]);
+        $this->assertDatabaseHas('orders', ['id' => $winner->order_id, 'status' => 'fulfilled', 'confirmed_payment_id' => $winner->id]);
         $this->assertDatabaseHas('payments', ['id' => $winner->id, 'status' => 'paid']);
         $this->assertDatabaseHas('payments', ['id' => $other->id, 'status' => 'review']);
         $this->assertDatabaseHas('stripe_payment_captures', [
@@ -212,7 +213,68 @@ class StripeWebhookTest extends TestCase
         $this->assertDatabaseCount('stripe_payment_captures', 2);
     }
 
-    private function startPayment(): Payment
+    public function test_one_capture_fulfills_both_sellers_and_posts_each_sale_once(): void
+    {
+        $this->freezeTime();
+        $secondSeller = $this->createSeller('second-shop');
+        $secondOffer = $this->createOffer($this->createProduct('second-game'), $secondSeller, ['price_minor' => 1500]);
+        $this->addKey($secondOffer);
+        $this->addKey($secondOffer);
+        $payment = $this->startPayment($secondOffer);
+
+        DB::table('order_items')->where('offer_id', $secondOffer)->update(['seller_proceeds_minor' => 2700]);
+
+        $this->sendEvent($this->capture($payment))->assertNoContent();
+
+        $order = $payment->order()->with('sellerOrders.items')->firstOrFail();
+        $this->assertSame('fulfilled', $order->status);
+        $this->assertSame(now()->toDateTimeString(), $order->fulfilled_at->toDateTimeString());
+        $this->assertCount(2, $order->sellerOrders);
+
+        foreach ($order->sellerOrders as $group) {
+            $line = $group->items->sole();
+            $this->assertSame($line->quantity, DB::table('product_keys')->where([
+                'order_item_id' => $line->id,
+                'status' => 'sold',
+                'reserved_until' => null,
+            ])->count());
+            $this->assertDatabaseHas('seller_ledger_entries', [
+                'seller_id' => $group->seller_id,
+                'seller_order_id' => $group->id,
+                'kind' => 'sale',
+                'source_key' => 'sale:seller_order:'.$group->id,
+                'amount_minor' => $group->seller_id === $secondSeller ? 2700 : 1000,
+                'currency' => 'EUR',
+            ]);
+        }
+
+        $fulfilledAt = $order->fulfilled_at;
+        $this->travel(1)->minute();
+        app(FulfillOrder::class)->handle($order->id);
+        $this->sendEvent($this->capture($payment, 'evt_replayed_intent'))->assertNoContent();
+
+        $this->assertDatabaseCount('seller_ledger_entries', 2);
+        $this->assertEquals($fulfilledAt, $order->fresh()->fulfilled_at);
+    }
+
+    public function test_confirmed_legacy_orders_with_sold_keys_can_be_fulfilled(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+        $payment->update(['status' => 'paid', 'paid_at' => now()]);
+        $payment->order->update(['status' => 'confirmed', 'confirmed_payment_id' => $payment->id]);
+        DB::table('product_keys')->update(['status' => 'sold', 'sold_at' => now(), 'reserved_until' => null]);
+
+        $this->artisan('orders:fulfill-confirmed')->assertSuccessful();
+        $this->artisan('orders:fulfill-confirmed')->assertSuccessful();
+
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'fulfilled']);
+        $this->assertDatabaseHas('product_keys', ['status' => 'sold']);
+        $this->assertDatabaseHas('seller_ledger_entries', ['kind' => 'sale', 'amount_minor' => 1000]);
+        $this->assertDatabaseCount('seller_ledger_entries', 1);
+    }
+
+    private function startPayment(?int $secondOffer = null): Payment
     {
         Queue::fake([CreateStripeCheckoutSession::class]);
         $offer = $this->createOffer($this->createProduct('game'), $this->createSeller('shop'));
@@ -220,6 +282,11 @@ class StripeWebhookTest extends TestCase
         $this->actingAs(User::factory()->create(), 'web');
 
         $this->postJson('/api/cart/items', ['offer_id' => $offer, 'quantity' => 1])->assertOk();
+
+        if ($secondOffer !== null) {
+            $this->postJson('/api/cart/items', ['offer_id' => $secondOffer, 'quantity' => 2])->assertOk();
+        }
+
         $quote = $this->postJson('/api/checkout/quote')->assertOk()->json('data.quote_token');
         $order = $this->postJson('/api/orders', ['quote_token' => $quote], ['Idempotency-Key' => 'stripe-test'])
             ->assertCreated()->json('data.id');
@@ -241,7 +308,7 @@ class StripeWebhookTest extends TestCase
                 'object' => 'payment_intent',
                 'status' => 'succeeded',
                 'capture_method' => 'automatic',
-                'amount_received' => 1000,
+                'amount_received' => (int) $payment->amount_minor,
                 'currency' => 'eur',
                 'metadata' => ['order_id' => (string) $payment->order_id, 'payment_ref' => $payment->request_key],
                 ...$fields,
