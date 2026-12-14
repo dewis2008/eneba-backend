@@ -151,7 +151,7 @@ paths:
   /api/webhooks/stripe:
     post:
       operationId: receiveStripeWebhook
-      summary: Verify and persist a Stripe webhook for queued processing.
+      summary: Verify and persist Stripe payment, refund, and dispute events for queued processing.
       parameters:
         - name: Stripe-Signature
           in: header
@@ -280,3 +280,18 @@ paths:
           description: Refund status and line allocations.
         '404':
           description: The refund is unavailable under this order.
+
+  /api/sellers/{seller}:
+    get:
+      operationId: showSeller
+      summary: Read the seller record as its owner or an administrator.
+      parameters:
+        - name: seller
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: The seller record includes a transfers_paused flag for active reconciliation holds.
+        '404':
+          description: The seller is unavailable to this account.

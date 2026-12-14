@@ -121,7 +121,7 @@ Route::prefix('api')->group(function () {
             // Apply the resource policies to individual marketplace records //
             Route::get('/carts/{cart}', fn (Cart $cart) => $cart)->can('view', 'cart');
             Route::get('/orders/{order}', fn (Order $order) => $order)->can('view', 'order');
-            Route::get('/sellers/{seller}', fn (Seller $seller) => $seller)->can('view', 'seller');
+            Route::get('/sellers/{seller}', fn (Seller $seller) => $seller->loadExists('activeTransferHolds as transfers_paused'))->can('view', 'seller');
             Route::get('/offers/{offer}', fn (Offer $offer) => $offer)->can('view', 'offer');
             Route::get('/seller-orders/{sellerOrder}', fn (SellerOrder $sellerOrder) => $sellerOrder)->can('view', 'sellerOrder');
         });

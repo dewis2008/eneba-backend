@@ -2,8 +2,10 @@
 
 use App\Enums\RefundStatus;
 use App\Jobs\CloseStripeCheckoutSessions;
+use App\Jobs\ReconcileStripeDispute;
 use App\Jobs\ReleaseExpiredReservations;
 use App\Models\Order;
+use App\Models\PaymentDispute;
 use App\Models\StripePaymentCapture;
 use App\Services\FulfillOrder;
 use App\Services\ReverseUnusedCapture;
@@ -34,3 +36,11 @@ Artisan::command('refunds:reverse-unused-captures', function (ReverseUnusedCaptu
 })->purpose('Queue full refunds for unused captures and recover submissions missing a queue job');
 
 Schedule::command('refunds:reverse-unused-captures')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('disputes:reconcile', function (): void {
+    PaymentDispute::where('needs_reconciliation', true)->select('id')->eachById(
+        fn (PaymentDispute $dispute) => ReconcileStripeDispute::dispatch($dispute->id),
+    );
+})->purpose('Retry Stripe reconciliation for disputes overlapping refunds');
+
+Schedule::command('disputes:reconcile')->everyFiveMinutes()->withoutOverlapping();

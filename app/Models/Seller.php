@@ -26,6 +26,22 @@ class Seller extends Model
         return ['status' => SellerStatus::class];
     }
 
+    public function activeTransferHolds(): HasMany
+    {
+        return $this->hasMany(SellerTransferHold::class)->whereNull('released_at');
+    }
+
+    public function transfersPaused(): bool
+    {
+        return $this->activeTransferHolds()->exists();
+    }
+
+    #[Scope]
+    protected function transfersAllowed(Builder $query): void
+    {
+        $query->doesntHave('activeTransferHolds');
+    }
+
     public function offers(): HasMany
     {
         return $this->hasMany(Offer::class);

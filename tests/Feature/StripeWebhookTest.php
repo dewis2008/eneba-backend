@@ -12,8 +12,6 @@ use App\Models\Refund;
 use App\Models\User;
 use App\Services\ApplyStripeRefund;
 use App\Services\FulfillOrder;
-use App\Services\ProcessStripeCapture;
-use App\Services\ProcessStripeRefund;
 use App\Services\StripeRefundGateway;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -59,7 +57,7 @@ class StripeWebhookTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'pending']);
 
         $job = new ProcessStripeWebhook($inbox->id);
-        $job->handle(app(ProcessStripeCapture::class), app(ProcessStripeRefund::class));
+        app()->call([$job, 'handle']);
         $order = $payment->order()->firstOrFail();
         $orderUpdatedAt = $order->updated_at;
         $item = $order->items()->sole();
@@ -80,13 +78,13 @@ class StripeWebhookTest extends TestCase
 
         $this->travel(1)->minute();
         $this->sendEvent($event)->assertNoContent();
-        $job->handle(app(ProcessStripeCapture::class), app(ProcessStripeRefund::class));
+        app()->call([$job, 'handle']);
         $this->assertDatabaseCount('payment_events', 1);
         Queue::assertPushed(ProcessStripeWebhook::class, 1);
 
         $this->sendEvent([...$event, 'id' => 'evt_redelivery_different_id'])->assertNoContent();
-        (new ProcessStripeWebhook(PaymentEvent::where('provider_event_id', 'evt_redelivery_different_id')->sole()->id))
-            ->handle(app(ProcessStripeCapture::class), app(ProcessStripeRefund::class));
+        $duplicateJob = new ProcessStripeWebhook(PaymentEvent::where('provider_event_id', 'evt_redelivery_different_id')->sole()->id);
+        app()->call([$duplicateJob, 'handle']);
         $this->assertDatabaseCount('stripe_payment_captures', 1);
         $this->assertEquals($orderUpdatedAt, $order->fresh()->updated_at);
         $this->assertDatabaseHas('payment_events', ['id' => $inbox->id, 'status' => 'processed', 'payment_id' => $payment->id]);

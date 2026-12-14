@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'provider', 'provider_payment_id', 'request_key', 'status', 'amount_minor', 'currency', 'paid_at',
@@ -24,6 +25,16 @@ class Payment extends Model
             'paid_at' => 'immutable_datetime',
             'checkout_closed_at' => 'immutable_datetime',
         ];
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class);
+    }
+
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(PaymentDispute::class);
     }
 
     public function order(): BelongsTo

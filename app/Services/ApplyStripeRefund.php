@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Enums\RefundStatus;
 use App\Models\Payment;
 use App\Models\Refund;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 class ApplyStripeRefund
 {
-    public function handle(Refund $refund, array $snapshot, Carbon $occurredAt): bool
+    public function __construct(private DisputeLedger $disputes) {}
+
+    public function handle(Refund $refund, array $snapshot, CarbonInterface $occurredAt): bool
     {
         return DB::transaction(function () use ($refund, $snapshot, $occurredAt): bool {
             $payment = Payment::lockForUpdate()->findOrFail($refund->payment_id);
@@ -43,35 +45,56 @@ class ApplyStripeRefund
                 'refunded_at' => $state === RefundStatus::Succeeded ? $occurredAt : null,
             ]);
 
-            if ($refund->stripe_payment_capture_id !== null) {
-                return true;
-            }
+            if ($payment->disputes()->where('needs_reconciliation', true)->lockForUpdate()->first(['id']) === null) {
+                $this->settleLedger($refund, $currency, $occurredAt);
 
-            if ($state === RefundStatus::Succeeded) {
-                $this->postLedgerAdjustment($refund, $currency, $occurredAt, reversal: false);
-            } elseif ($wasSuccessful) {
-                $this->postLedgerAdjustment($refund, $currency, $occurredAt, reversal: true);
+                if ($refund->stripe_payment_capture_id === null && $state !== RefundStatus::Pending) {
+                    foreach ($payment->disputes()->orderBy('id')->lockForUpdate()->get() as $dispute) {
+                        $this->disputes->settle($payment, $dispute, $occurredAt);
+                    }
+                }
             }
 
             return true;
         }, attempts: 5);
     }
 
-    private function postLedgerAdjustment(Refund $refund, string $currency, Carbon $occurredAt, bool $reversal): void
+    public function settleLedger(Refund $refund, string $currency, CarbonInterface $occurredAt): void
+    {
+        if ($refund->stripe_payment_capture_id !== null) {
+            return;
+        }
+
+        if ($refund->status === RefundStatus::Succeeded) {
+            $this->postLedgerAdjustment($refund, $currency, $refund->refunded_at ?? $occurredAt, reversal: false);
+        } elseif ($refund->status === RefundStatus::Failed) {
+            $this->postLedgerAdjustment($refund, $currency, $occurredAt, reversal: true);
+        }
+    }
+
+    private function postLedgerAdjustment(Refund $refund, string $currency, CarbonInterface $occurredAt, bool $reversal): void
     {
         $debits = $refund->items()->where('seller_debit_minor', '>', 0)->with('orderItem:id,seller_order_id')->get();
 
         $kind = $reversal ? 'refund_reversal' : 'refund';
 
         foreach ($debits as $item) {
-            DB::table('seller_ledger_entries')->insert([
+            $source = $kind.':refund_item:'.$item->id;
+            $ledger = DB::table('seller_ledger_entries');
+
+            if ((clone $ledger)->where('source_key', $source)->lockForUpdate()->first(['id']) !== null
+                || ($reversal && (clone $ledger)->where('source_key', 'refund:refund_item:'.$item->id)->lockForUpdate()->first(['id']) === null)) {
+                continue;
+            }
+
+            $ledger->insert([
                 'seller_id' => $item->seller_id,
                 'seller_order_id' => $item->orderItem->seller_order_id,
                 'refund_item_id' => $item->id,
                 'kind' => $kind,
                 'amount_minor' => $reversal ? $item->seller_debit_minor : -$item->seller_debit_minor,
                 'currency' => $currency,
-                'source_key' => $kind.':refund_item:'.$item->id,
+                'source_key' => $source,
                 'available_at' => $occurredAt,
                 'created_at' => now(),
             ]);

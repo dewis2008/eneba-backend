@@ -102,6 +102,12 @@ Subscribe the Stripe webhook to `refund.created`, `refund.updated`, and `refund.
 
 The scheduler also runs `refunds:reverse-unused-captures` to pick up previously recorded late or additional captures. A refund with an unknown submission outcome continues to hold its amount. Once the Stripe retry window has passed, inspect the provider record before any resubmission.
 
+## Stripe disputes
+
+Subscribe the signed Stripe webhook to `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `charge.dispute.funds_withdrawn`, and `charge.dispute.funds_reinstated`. The processor records the amount and the withdrawal fee in their Stripe-reported currencies. It prorates an order-currency chargeback over the remaining buyer amounts and caps each seller debit at the earnings left for that sale. The Stripe fee is tracked separately. A win restores the amount previously debited.
+
+When a pending order-line refund overlaps a dispute, the refund and dispute ledger adjustments wait for current Stripe snapshots. `GET /api/sellers/{seller}` reports `transfers_paused` for active holds. The transfer selector can use `Seller::transfersAllowed()` to exclude held sellers. The scheduled `disputes:reconcile` command retries unresolved overlaps.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
