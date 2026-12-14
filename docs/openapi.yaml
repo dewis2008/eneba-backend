@@ -1,0 +1,12 @@
+openapi: 3.1.0
+info:
+  title: Laravel API
+  version: 0.1.0
+paths:
+  /up:
+    get:
+      operationId: healthCheck
+      summary: Checks if Laravel works.
+      responses:
+        '200':
+          description: App started.
