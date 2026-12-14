@@ -36,6 +36,7 @@ class CatalogManagementTest extends TestCase
             ->assertOk()->assertJsonPath('data.0.id', $product)->assertJsonPath('meta.per_page', 1);
         $this->getJson('/api/admin/products?status=archived')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/admin/products?status=pending')->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->patchJson('/api/admin/products/0', ['name' => []])->assertNotFound();
 
         $this->postJson('/api/admin/sellers', [
             'owner_user_id' => true,
@@ -54,6 +55,7 @@ class CatalogManagementTest extends TestCase
 
         $this->patchJson("/api/admin/sellers/{$seller}", [
             'display_name' => 'Space Shop',
+            'slug' => 'new-shop',
             'status' => 'active',
         ])->assertOk()->assertJsonPath('data.status', 'active');
         $this->getJson("/api/admin/sellers/{$seller}")
@@ -65,6 +67,7 @@ class CatalogManagementTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('owner_user_id');
         $this->patchJson("/api/admin/sellers/{$seller}", ['status' => 'archived'])
             ->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->patchJson('/api/admin/sellers/0', ['status' => 'archived'])->assertNotFound();
         $this->assertDatabaseHas('sellers', ['id' => $seller, 'owner_user_id' => $owner->id, 'status' => 'active']);
         $this->assertDatabaseHas('products', ['id' => $product, 'name' => 'Space Game Remastered']);
     }
@@ -84,6 +87,7 @@ class CatalogManagementTest extends TestCase
             $this->signInAs($user);
             $this->getJson('/api/admin/sellers')->assertForbidden();
             $this->patchJson("/api/admin/sellers/{$seller}", ['status' => 'suspended'])->assertForbidden();
+            $this->patchJson('/api/admin/sellers/0', ['status' => 'archived'])->assertForbidden();
             $this->deleteJson("/api/admin/products/{$product}")->assertForbidden();
             $this->patchJson('/api/admin/products/0', [])->assertForbidden();
         }
@@ -203,6 +207,8 @@ class CatalogManagementTest extends TestCase
         $this->deleteJson("/api/offers/{$offer}")->assertNoContent();
         $this->deleteJson("/api/offers/{$offer}")->assertNoContent();
         $this->patchJson("/api/offers/{$offer}", ['status' => 'active'])->assertConflict();
+        $this->patchJson("/api/offers/{$offer}", ['price_minor' => true])
+            ->assertConflict()->assertJsonPath('message', 'Archived offers cannot be updated.');
         $this->getJson($listing)->assertOk()->assertJsonCount(0, 'data');
 
         $this->getJson('/api/seller-orders/'.$history['seller_order'])
