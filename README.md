@@ -94,6 +94,12 @@ The `stripe_payment_captures` table records each Stripe PaymentIntent once. A po
 
 Each nonzero seller group posts one sale to the seller ledger. Earnings become available when fulfillment commits. For orders confirmed before this release, run `php artisan orders:fulfill-confirmed` to fulfill them and post their sales.
 
+## Refunds
+
+Verified administrators can issue a refund with `POST /api/admin/orders/{order}/refunds` and an `Idempotency-Key` header. Send each `order_item_id` with an optional `amount_minor`. Omitting the amount refunds the remaining buyer total on that line. A partial amount is allocated proportionally across the remaining line components and saved seller proceeds. Refund status is available at `GET /api/admin/orders/{order}/refunds/{refund}`.
+
+Subscribe the Stripe webhook to `refund.created`, `refund.updated`, and `refund.failed` alongside the payment events. Pending and successful refunds count against the captured amount. Successful refunds post seller debits, and a later Stripe failure posts a compensating credit. Sold keys remain linked to their original order items.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

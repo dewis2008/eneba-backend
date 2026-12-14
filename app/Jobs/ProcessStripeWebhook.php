@@ -2,7 +2,9 @@
 
 namespace App\Jobs;
 
+use App\Models\PaymentEvent;
 use App\Services\ProcessStripeCapture;
+use App\Services\ProcessStripeRefund;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -19,8 +21,13 @@ class ProcessStripeWebhook implements ShouldQueue
         return [5, 15, 30, 60];
     }
 
-    public function handle(ProcessStripeCapture $processor): void
+    public function handle(ProcessStripeCapture $processor, ProcessStripeRefund $refunds): void
     {
-        $processor->handle($this->eventId);
+        $type = PaymentEvent::findOrFail($this->eventId)->event_type;
+        if (in_array($type, ['refund.created', 'refund.updated', 'refund.failed'], true)) {
+            $refunds->handle($this->eventId);
+        } else {
+            $processor->handle($this->eventId);
+        }
     }
 }
