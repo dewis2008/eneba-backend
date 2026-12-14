@@ -7,6 +7,46 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Local setup
+
+Install PHP 8.5, Composer, and Docker with the Compose plugin. From a fresh clone, run:
+
+```sh
+composer install
+cp .env.example .env
+php artisan key:generate
+```
+
+Set these values in `.env` for Laravel Sail:
+
+```dotenv
+APP_URL=http://localhost:8000
+APP_PORT=8000
+DB_CONNECTION=mysql
+DB_HOST=mysql
+DB_PORT=3306
+DB_DATABASE=laravel
+DB_USERNAME=sail
+DB_PASSWORD=password
+REDIS_HOST=redis
+REDIS_PORT=6379
+```
+
+Start the containers, run migrations, and check the health endpoint:
+
+```sh
+./vendor/bin/sail up -d --wait
+./vendor/bin/sail artisan migrate
+curl --fail --silent --show-error --output /dev/null --write-out '%{http_code}\n' http://localhost:8000/up
+```
+
+The health endpoint should return HTTP 200. Run the tests inside Sail to use the Compose MySQL and Redis services. Sail creates the separate `testing` database when it initializes the MySQL volume.
+
+```sh
+./vendor/bin/sail exec -e DB_DATABASE=testing laravel.test php artisan migrate --env=testing --force
+./vendor/bin/sail test
+```
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
