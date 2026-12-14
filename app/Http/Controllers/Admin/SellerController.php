@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\SellerStatus;
 use App\Http\Resources\SellerResource;
 use App\Models\Seller;
 use App\Models\User;
@@ -20,7 +21,7 @@ class SellerController
     {
         $filters = $request->validate([
             ...CatalogFilters::RULES,
-            'status' => ['sometimes', 'required', Rule::in([Seller::PENDING, Seller::ACTIVE, Seller::SUSPENDED, Seller::ARCHIVED])],
+            'status' => ['sometimes', 'required', Rule::enum(SellerStatus::class)],
         ]);
 
         $sellers = Seller::orderBy('display_name')->orderBy('id');
@@ -54,7 +55,7 @@ class SellerController
     public function destroy(string $seller): Response
     {
         $record = Seller::findOrFail($seller);
-        Seller::whereKey($record->id)->where('status', '!=', Seller::ARCHIVED)->update(['status' => Seller::ARCHIVED]);
+        Seller::whereKey($record->id)->where('status', '!=', SellerStatus::Archived)->update(['status' => SellerStatus::Archived]);
 
         return response()->noContent();
     }
@@ -66,7 +67,7 @@ class SellerController
             'owner_user_id' => $seller->exists ? ['missing'] : ['required', 'integer', Rule::exists(User::class, 'id')],
             'display_name' => [...$required, 'string', 'max:150'],
             'slug' => [...$required, 'alpha_dash:ascii', 'lowercase', 'max:180', Rule::unique(Seller::class)->ignore($seller->id)],
-            'status' => ['sometimes', 'required', Rule::in([Seller::PENDING, Seller::ACTIVE, Seller::SUSPENDED])],
+            'status' => ['sometimes', 'required', Rule::enum(SellerStatus::class)->only([SellerStatus::Pending, SellerStatus::Active, SellerStatus::Suspended])],
         ]);
 
         if (! $seller->exists) {

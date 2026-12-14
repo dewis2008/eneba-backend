@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OfferStatus;
 use App\Http\Resources\OfferResource;
 use App\Models\Offer;
 use App\Models\Product;
@@ -22,7 +23,7 @@ class SellerOfferController
         $filters = $request->validate([
             ...CatalogFilters::RULES,
             'product_id' => ['sometimes', 'integer', 'min:1'],
-            'status' => ['sometimes', 'required', Rule::in([Offer::DRAFT, Offer::ACTIVE, Offer::PAUSED, Offer::ARCHIVED])],
+            'status' => ['sometimes', 'required', Rule::enum(OfferStatus::class)],
         ]);
 
         $offers = $seller->offers()->orderBy('id');
@@ -54,7 +55,7 @@ class SellerOfferController
     {
         return DB::transaction(function () use ($request, $offer): OfferResource {
             $record = Offer::lockForUpdate()->findOrFail($offer->id);
-            abort_if($record->status === Offer::ARCHIVED, 409, 'Archived offers cannot be updated.');
+            abort_if($record->status === OfferStatus::Archived, 409, 'Archived offers cannot be updated.');
 
             $record->update($this->validated($request, creating: false));
 
@@ -64,7 +65,7 @@ class SellerOfferController
 
     public function destroy(Offer $offer): Response
     {
-        Offer::whereKey($offer->id)->where('status', '!=', Offer::ARCHIVED)->update(['status' => Offer::ARCHIVED]);
+        Offer::whereKey($offer->id)->where('status', '!=', OfferStatus::Archived)->update(['status' => OfferStatus::Archived]);
 
         return response()->noContent();
     }
@@ -76,7 +77,7 @@ class SellerOfferController
             'product_id' => $creating ? ['required', 'integer', Rule::exists(Product::class, 'id')] : ['missing'],
             'price_minor' => [$creating ? 'required' : 'sometimes', 'integer', 'min:0'],
             'currency' => ['sometimes', 'required', 'regex:/\A[A-Z]{3}\z/'],
-            'status' => ['sometimes', 'required', Rule::in([Offer::DRAFT, Offer::ACTIVE, Offer::PAUSED])],
+            'status' => ['sometimes', 'required', Rule::enum(OfferStatus::class)->only([OfferStatus::Draft, OfferStatus::Active, OfferStatus::Paused])],
         ]);
     }
 }

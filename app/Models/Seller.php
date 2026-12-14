@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SellerStatus;
 use App\Policies\SellerResourcePolicy;
 use App\Support\CatalogFilters;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,15 +18,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[UsePolicy(SellerResourcePolicy::class)]
 class Seller extends Model
 {
-    public const PENDING = 'pending';
+    protected $attributes = ['status' => SellerStatus::Pending->value];
 
-    public const ACTIVE = 'active';
-
-    public const SUSPENDED = 'suspended';
-
-    public const ARCHIVED = 'archived';
-
-    protected $attributes = ['status' => self::PENDING];
+    protected function casts(): array
+    {
+        return ['status' => SellerStatus::class];
+    }
 
     public function offers(): HasMany
     {
@@ -35,7 +33,7 @@ class Seller extends Model
     #[Scope]
     protected function active(Builder $query): void
     {
-        $query->where('status', self::ACTIVE);
+        $query->where('status', SellerStatus::Active);
     }
 
     #[Scope]

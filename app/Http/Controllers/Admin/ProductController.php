@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\ProductStatus;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Support\CatalogFilters;
@@ -18,7 +19,7 @@ class ProductController
     {
         $filters = $request->validate([
             ...CatalogFilters::RULES,
-            'status' => ['sometimes', 'required', Rule::in(['active', 'archived'])],
+            'status' => ['sometimes', 'required', Rule::enum(ProductStatus::class)],
         ]);
 
         $products = Product::orderBy('name')->orderBy('id');
@@ -28,7 +29,7 @@ class ProductController
         }
 
         if (isset($filters['status'])) {
-            $products->where('is_active', $filters['status'] === 'active');
+            $products->where('is_active', ProductStatus::from($filters['status']) === ProductStatus::Active);
         }
 
         return ProductResource::collection($products->paginate((int) ($filters['per_page'] ?? 20))->appends($filters));

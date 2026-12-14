@@ -35,6 +35,7 @@ class CatalogManagementTest extends TestCase
         $this->getJson('/api/admin/products?q=Remastered&status=active&per_page=1')
             ->assertOk()->assertJsonPath('data.0.id', $product)->assertJsonPath('meta.per_page', 1);
         $this->getJson('/api/admin/products?status=archived')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/admin/products?status=pending')->assertUnprocessable()->assertJsonValidationErrors('status');
 
         $seller = $this->postJson('/api/admin/sellers', [
             'owner_user_id' => $owner->id,
@@ -53,6 +54,8 @@ class CatalogManagementTest extends TestCase
 
         $this->patchJson("/api/admin/sellers/{$seller}", ['owner_user_id' => $newOwner->id])
             ->assertUnprocessable()->assertJsonValidationErrors('owner_user_id');
+        $this->patchJson("/api/admin/sellers/{$seller}", ['status' => 'archived'])
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
         $this->assertDatabaseHas('sellers', ['id' => $seller, 'owner_user_id' => $owner->id, 'status' => 'active']);
         $this->assertDatabaseHas('products', ['id' => $product, 'name' => 'Space Game Remastered']);
     }
@@ -97,7 +100,7 @@ class CatalogManagementTest extends TestCase
             ->json('data.id');
 
         $this->patchJson("/api/offers/{$offer}", ['status' => 'active', 'price_minor' => 1500])
-            ->assertOk()->assertJsonPath('data.price_minor', 1500);
+            ->assertOk()->assertJsonPath('data.price_minor', 1500)->assertJsonPath('data.status', 'active');
         $this->getJson($collection."?q=star&product_id={$product}&status=active&per_page=1")
             ->assertOk()->assertJsonPath('data.0.id', $offer)->assertJsonPath('meta.total', 1);
 
@@ -105,6 +108,8 @@ class CatalogManagementTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('seller_id');
         $this->patchJson("/api/offers/{$offer}", ['seller_id' => $otherSeller, 'product_id' => $otherProduct])
             ->assertUnprocessable()->assertJsonValidationErrors(['seller_id', 'product_id']);
+        $this->patchJson("/api/offers/{$offer}", ['status' => 'archived'])
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
 
         $this->assertDatabaseHas('offers', [
             'id' => $offer, 'seller_id' => $seller, 'product_id' => $product, 'price_minor' => 1500, 'status' => 'active',

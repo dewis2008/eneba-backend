@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OfferStatus;
 use App\Policies\SellerResourcePolicy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -15,15 +16,12 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 #[UsePolicy(SellerResourcePolicy::class)]
 class Offer extends Model
 {
-    public const DRAFT = 'draft';
+    protected $attributes = ['status' => OfferStatus::Draft->value, 'currency' => 'EUR'];
 
-    public const ACTIVE = 'active';
-
-    public const PAUSED = 'paused';
-
-    public const ARCHIVED = 'archived';
-
-    protected $attributes = ['status' => self::DRAFT, 'currency' => 'EUR'];
+    protected function casts(): array
+    {
+        return ['status' => OfferStatus::class];
+    }
 
     public function product(): BelongsTo
     {
@@ -33,7 +31,7 @@ class Offer extends Model
     #[Scope]
     protected function sellable(Builder $query): void
     {
-        $query->where('status', self::ACTIVE)
+        $query->where('status', OfferStatus::Active)
             ->whereHas('product', fn (Builder $product) => $product->active())
             ->whereHas('seller', fn (Builder $seller) => $seller->active())
             ->whereExists(fn (QueryBuilder $keys) => $keys
