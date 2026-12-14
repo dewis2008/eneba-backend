@@ -16,6 +16,16 @@ class SellerResourcePolicy
             return Response::allow();
         }
 
+        return $this->ownerAccess($user, $resource);
+    }
+
+    public function manageOffers(User $user, Seller|Offer $resource): Response
+    {
+        return $this->ownerAccess($user, $resource);
+    }
+
+    private function ownerAccess(User $user, Seller|Offer|SellerOrder $resource): Response
+    {
         $ownsSeller = $resource instanceof Seller
             ? $user->id === $resource->owner_user_id
             : $resource->seller()->where('owner_user_id', $user->id)->exists();

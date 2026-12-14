@@ -1,9 +1,13 @@
 <?php
 
+use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\SellerController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\SellerOfferController;
 use App\Models\Cart;
 use App\Models\Offer;
 use App\Models\Order;
@@ -23,6 +27,12 @@ Route::middleware('web')->group(function () {
 });
 
 Route::prefix('api')->group(function () {
+    Route::middleware('api')->group(function () {
+        Route::get('/products', [CatalogController::class, 'index']);
+        Route::get('/products/{slug}', [CatalogController::class, 'show']);
+        Route::get('/products/{slug}/offers', [CatalogController::class, 'offers']);
+    });
+
     Route::middleware('web')->group(function () {
         Route::middleware('guest:web')->group(function () {
             Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:6,1,register')->name('register');
@@ -48,6 +58,22 @@ Route::prefix('api')->group(function () {
         Route::get('/user', fn (Request $request) => $request->user());
 
         Route::middleware('verified')->group(function () {
+            Route::prefix('admin')
+                ->middleware('can:manage-catalog')
+                ->where(['product' => '[0-9]+', 'seller' => '[0-9]+'])
+                ->group(function () {
+                    Route::apiResource('products', ProductController::class)->except('update');
+                    Route::patch('/products/{product}', [ProductController::class, 'update']);
+
+                    Route::apiResource('sellers', SellerController::class)->except('update');
+                    Route::patch('/sellers/{seller}', [SellerController::class, 'update']);
+                });
+
+            Route::get('/sellers/{seller}/offers', [SellerOfferController::class, 'index'])->can('manageOffers', 'seller');
+            Route::post('/sellers/{seller}/offers', [SellerOfferController::class, 'store'])->can('manageOffers', 'seller');
+            Route::patch('/offers/{offer}', [SellerOfferController::class, 'update'])->can('manageOffers', 'offer');
+            Route::delete('/offers/{offer}', [SellerOfferController::class, 'destroy'])->can('manageOffers', 'offer');
+
             Route::get('/carts/{cart}', fn (Cart $cart) => $cart)->can('view', 'cart');
             Route::get('/orders/{order}', fn (Order $order) => $order)->can('view', 'order');
             Route::get('/sellers/{seller}', fn (Seller $seller) => $seller)->can('view', 'seller');

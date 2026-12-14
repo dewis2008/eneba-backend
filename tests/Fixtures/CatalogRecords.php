@@ -1,0 +1,103 @@
+<?php
+
+namespace Tests\Fixtures;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+trait CatalogRecords
+{
+    private function createProduct(string $slug, array $attributes = []): int
+    {
+        return DB::table('products')->insertGetId([
+            'slug' => $slug,
+            'name' => $slug,
+            'platform' => 'PC',
+            'region' => 'Global',
+            'edition' => 'Standard',
+            ...$this->catalogTimestamps(),
+            ...$attributes,
+        ]);
+    }
+
+    private function createSeller(string $slug, array $attributes = []): int
+    {
+        return DB::table('sellers')->insertGetId([
+            'owner_user_id' => $attributes['owner_user_id'] ?? User::factory()->create()->id,
+            'slug' => $slug,
+            'display_name' => $slug,
+            'status' => 'active',
+            ...$this->catalogTimestamps(),
+            ...$attributes,
+        ]);
+    }
+
+    private function createOffer(int $product, int $seller, array $attributes = []): int
+    {
+        return DB::table('offers')->insertGetId([
+            'product_id' => $product,
+            'seller_id' => $seller,
+            'price_minor' => 1000,
+            'status' => 'active',
+            ...$this->catalogTimestamps(),
+            ...$attributes,
+        ]);
+    }
+
+    private function addKey(int $offer, array $attributes = []): void
+    {
+        DB::table('product_keys')->insert([
+            'offer_id' => $offer,
+            'encrypted_key' => 'encrypted-fixture',
+            'key_fingerprint' => hash('sha256', random_bytes(16), true),
+            ...$this->catalogTimestamps(),
+            ...$attributes,
+        ]);
+    }
+
+    private function createOrderHistory(int $offer, int $seller, User $buyer): array
+    {
+        $timestamps = $this->catalogTimestamps();
+
+        $order = DB::table('orders')->insertGetId([
+            'user_id' => $buyer->id,
+            'status' => 'fulfilled',
+            'total_minor' => 1000,
+            'expires_at' => '2026-01-01 10:15:00',
+            ...$timestamps,
+        ]);
+
+        $sellerOrder = DB::table('seller_orders')->insertGetId([
+            'order_id' => $order,
+            'seller_id' => $seller,
+            'seller_name' => 'Original Shop',
+            ...$timestamps,
+        ]);
+
+        $item = DB::table('order_items')->insertGetId([
+            'order_id' => $order,
+            'seller_order_id' => $sellerOrder,
+            'seller_id' => $seller,
+            'offer_id' => $offer,
+            'product_name' => 'Original Game',
+            'platform' => 'PC',
+            'region' => 'Global',
+            'edition' => 'Standard',
+            'quantity' => 1,
+            'unit_price_minor' => 1000,
+            'discount_minor' => 0,
+            'tax_minor' => 0,
+            'buyer_fee_minor' => 0,
+            'commission_minor' => 100,
+            'seller_proceeds_minor' => 900,
+            ...$timestamps,
+        ]);
+
+        return ['order' => $order, 'seller_order' => $sellerOrder, 'item' => $item];
+    }
+
+    private function catalogTimestamps(): array
+    {
+        return ['created_at' => '2026-01-01 10:00:00', 'updated_at' => '2026-01-01 10:00:00'];
+    }
+}
