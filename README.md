@@ -80,6 +80,10 @@ Verified seller owners can add a key with `POST /api/offers/{offer}/keys` by sen
 
 Use `GET /api/offers/{offer}/keys` to see key IDs, statuses, and total and available stock. Use `DELETE /api/offers/{offer}/keys/{key}` to deactivate an available, unassigned key. Keys stay unique by platform even after deactivation. Inventory and the catalog use the same platform comparison rules.
 
+## Checkout reservations
+
+The checkout API quotes the whole cart and supports one currency per order. A quote expires after ten minutes. Pending orders reserve keys for 15 minutes. Run the Laravel scheduler and a queue worker so expired orders release their keys. For local Sail, run `./vendor/bin/sail artisan schedule:work` alongside the queue worker.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

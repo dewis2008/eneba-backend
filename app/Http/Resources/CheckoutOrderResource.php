@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\SellerOrder;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin Order */
+class CheckoutOrderResource extends JsonResource
+{
+    // Return the reservation deadline and the saved order details grouped by seller //
+    public function toArray(Request $request): array
+    {
+        return [
+            ...$this->only(['id', 'status', 'currency', 'total_minor']),
+            'expires_at' => $this->expires_at->toISOString(),
+            'seller_orders' => $this->sellerOrders->sortBy('id')->values()->map(fn (SellerOrder $group) => [
+                ...$group->only(['id', 'seller_id', 'seller_name']),
+                'items' => $group->items->sortBy('id')->values()->map(fn (OrderItem $item) => $item->only([
+                    'id', 'offer_id', 'product_name', 'platform', 'region', 'edition', 'quantity', 'unit_price_minor',
+                ])),
+            ]),
+        ];
+    }
+}
