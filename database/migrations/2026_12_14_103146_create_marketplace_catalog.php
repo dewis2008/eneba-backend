@@ -9,9 +9,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $sqlite = DB::getDriverName() === 'sqlite';
-        $quantityCheck = 'CONSTRAINT cart_items_quantity_positive CHECK (quantity > 0)';
-
         DB::table('users')->whereNull('created_at')->update([
             'created_at' => DB::raw('COALESCE(updated_at, CURRENT_TIMESTAMP)'),
         ]);
@@ -75,24 +72,18 @@ return new class extends Migration
             $table->dateTime('updated_at');
         });
 
-        Schema::create('cart_items', function (Blueprint $table) use ($sqlite, $quantityCheck) {
+        Schema::create('cart_items', function (Blueprint $table) {
             $table->id();
             $table->foreignId('cart_id')->constrained();
             $table->foreignId('offer_id')->constrained();
-            if ($sqlite) {
-                $table->rawColumn('quantity', 'integer '.$quantityCheck);
-            } else {
-                $table->unsignedInteger('quantity');
-            }
+            $table->unsignedInteger('quantity');
             $table->dateTime('created_at');
             $table->dateTime('updated_at');
 
             $table->unique(['cart_id', 'offer_id']);
         });
 
-        if (! $sqlite) {
-            DB::statement('ALTER TABLE cart_items ADD '.$quantityCheck);
-        }
+        DB::statement('ALTER TABLE cart_items ADD CONSTRAINT cart_items_quantity_positive CHECK (quantity > 0)');
     }
 
     public function down(): void

@@ -9,11 +9,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $sqlite = DB::getDriverName() === 'sqlite';
-        $payoutAmountCheck = 'CONSTRAINT payouts_amount_positive CHECK (amount_minor > 0)';
-        $eventTargetCheck = 'CONSTRAINT payment_events_one_target CHECK (payment_id IS NULL OR payout_id IS NULL)';
-        $ledgerAmountCheck = 'CONSTRAINT seller_ledger_entries_amount_nonzero CHECK (amount_minor <> 0)';
-
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('order_id')->constrained();
@@ -75,7 +70,7 @@ return new class extends Migration
             $table->unique(['payment_id', 'provider_dispute_id']);
         });
 
-        Schema::create('payouts', function (Blueprint $table) use ($sqlite, $payoutAmountCheck) {
+        Schema::create('payouts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_id')->constrained();
             $table->string('provider', 32);
@@ -83,11 +78,7 @@ return new class extends Migration
             $table->string('provider_payout_id', 191)->nullable();
             $table->char('request_key', 36)->unique();
             $table->string('status', 10)->default('pending');
-            if ($sqlite) {
-                $table->rawColumn('amount_minor', 'integer '.$payoutAmountCheck);
-            } else {
-                $table->unsignedBigInteger('amount_minor');
-            }
+            $table->unsignedBigInteger('amount_minor');
             $table->char('currency', 3);
             $table->dateTime('paid_at')->nullable();
             $table->dateTime('created_at');
@@ -97,15 +88,10 @@ return new class extends Migration
             $table->unique(['id', 'seller_id']);
         });
 
-        Schema::create('payment_events', function (Blueprint $table) use ($sqlite, $eventTargetCheck) {
+        Schema::create('payment_events', function (Blueprint $table) {
             $table->id();
             $table->foreignId('payment_id')->nullable()->constrained();
-            if ($sqlite) {
-                $table->rawColumn('payout_id', 'integer '.$eventTargetCheck)->nullable();
-                $table->foreign('payout_id')->references('id')->on('payouts');
-            } else {
-                $table->foreignId('payout_id')->nullable()->constrained();
-            }
+            $table->foreignId('payout_id')->nullable()->constrained();
             $table->string('provider', 32);
             $table->string('provider_account_ref', 191);
             $table->string('provider_event_id', 191);
@@ -118,7 +104,7 @@ return new class extends Migration
             $table->unique(['provider', 'provider_account_ref', 'provider_event_id'], 'payment_events_provider_account_event_unique');
         });
 
-        Schema::create('seller_ledger_entries', function (Blueprint $table) use ($sqlite, $ledgerAmountCheck) {
+        Schema::create('seller_ledger_entries', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_id')->constrained();
             $table->foreignId('seller_order_id')->nullable();
@@ -126,11 +112,7 @@ return new class extends Migration
             $table->foreignId('dispute_id')->nullable()->constrained('payment_disputes');
             $table->foreignId('payout_id')->nullable();
             $table->string('kind', 20);
-            if ($sqlite) {
-                $table->rawColumn('amount_minor', 'integer '.$ledgerAmountCheck);
-            } else {
-                $table->bigInteger('amount_minor');
-            }
+            $table->bigInteger('amount_minor');
             $table->char('currency', 3);
             $table->string('source_key', 191)->unique();
             $table->dateTime('available_at');
@@ -143,11 +125,9 @@ return new class extends Migration
                 ->references(['id', 'seller_id'])->on('payouts');
         });
 
-        if (! $sqlite) {
-            DB::statement('ALTER TABLE payouts ADD '.$payoutAmountCheck);
-            DB::statement('ALTER TABLE payment_events ADD '.$eventTargetCheck);
-            DB::statement('ALTER TABLE seller_ledger_entries ADD '.$ledgerAmountCheck);
-        }
+        DB::statement('ALTER TABLE payouts ADD CONSTRAINT payouts_amount_positive CHECK (amount_minor > 0)');
+        DB::statement('ALTER TABLE payment_events ADD CONSTRAINT payment_events_one_target CHECK (payment_id IS NULL OR payout_id IS NULL)');
+        DB::statement('ALTER TABLE seller_ledger_entries ADD CONSTRAINT seller_ledger_entries_amount_nonzero CHECK (amount_minor <> 0)');
     }
 
     public function down(): void

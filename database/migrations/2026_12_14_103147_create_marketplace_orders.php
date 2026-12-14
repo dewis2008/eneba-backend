@@ -9,9 +9,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $sqlite = DB::getDriverName() === 'sqlite';
-        $quantityCheck = 'CONSTRAINT order_items_quantity_positive CHECK (quantity > 0)';
-
         Schema::create('orders', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained();
@@ -39,7 +36,7 @@ return new class extends Migration
             $table->unique(['id', 'seller_id']);
         });
 
-        Schema::create('order_items', function (Blueprint $table) use ($sqlite, $quantityCheck) {
+        Schema::create('order_items', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_order_id');
             $table->foreignId('offer_id');
@@ -48,11 +45,7 @@ return new class extends Migration
             $table->string('platform', 50);
             $table->string('region', 50);
             $table->string('edition', 100);
-            if ($sqlite) {
-                $table->rawColumn('quantity', 'integer '.$quantityCheck);
-            } else {
-                $table->unsignedInteger('quantity');
-            }
+            $table->unsignedInteger('quantity');
             $table->unsignedBigInteger('unit_price_minor');
             $table->unsignedBigInteger('discount_minor');
             $table->unsignedBigInteger('tax_minor');
@@ -69,9 +62,7 @@ return new class extends Migration
                 ->references(['id', 'seller_id'])->on('offers');
         });
 
-        if (! $sqlite) {
-            DB::statement('ALTER TABLE order_items ADD '.$quantityCheck);
-        }
+        DB::statement('ALTER TABLE order_items ADD CONSTRAINT order_items_quantity_positive CHECK (quantity > 0)');
 
         Schema::create('product_keys', function (Blueprint $table) {
             $table->id();
