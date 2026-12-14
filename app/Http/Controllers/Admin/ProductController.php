@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ProductStatus;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Services\ProductKeyInventory;
 use App\Support\CatalogFilters;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -47,7 +49,10 @@ class ProductController
 
     public function update(Request $request, string $product): ProductResource
     {
-        return $this->saveProduct($request, Product::findOrFail($product));
+        return DB::transaction(
+            fn () => $this->saveProduct($request, Product::lockForUpdate()->findOrFail($product)),
+            attempts: 3,
+        );
     }
 
     public function destroy(string $product): Response
@@ -72,8 +77,16 @@ class ProductController
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        $product->fill($fields);
+
+        if ($product->exists && $product->isDirty('platform')
+            && ProductKeyInventory::platformIdentifier($product->getOriginal('platform')) !== ProductKeyInventory::platformIdentifier($product->platform)
+            && $product->offers()->has('keys')->exists()) {
+            abort(409, 'The platform cannot change after keys have been added.');
+        }
+
         try {
-            $product->fill($fields)->save();
+            $product->save();
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['slug' => __('validation.unique', ['attribute' => 'slug'])]);
         }
