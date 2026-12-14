@@ -36,7 +36,7 @@ class MarketplacePermissionsTest extends TestCase
 
         $this->actingAs($owner, 'web');
 
-        $this->getJson('/me')->assertOk()->assertJsonPath('is_seller', true)->assertJsonPath('is_admin', false);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('is_seller', true)->assertJsonPath('is_admin', false);
         $this->getJson('/api/sellers/'.$sales['sellers'])
             ->assertOk()
             ->assertJsonPath('owner_user_id', $owner->id)
@@ -60,7 +60,7 @@ class MarketplacePermissionsTest extends TestCase
         $second = $this->createMarketplaceRecords(User::factory()->create(), User::factory()->create());
 
         $this->actingAs($admin, 'web');
-        $this->getJson('/me')->assertOk()->assertJsonPath('is_admin', true);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('is_admin', true);
 
         foreach ([$first, $second] as $records) {
             foreach ($records as $resource => $id) {
@@ -79,7 +79,7 @@ class MarketplacePermissionsTest extends TestCase
         }
 
         $this->actingAs($user, 'web');
-        $this->getJson('/me')->assertOk()->assertJsonPath('email_verified_at', null);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('email_verified_at', null);
 
         foreach ($records as $resource => $id) {
             $this->getJson("/api/{$resource}/{$id}")->assertForbidden();

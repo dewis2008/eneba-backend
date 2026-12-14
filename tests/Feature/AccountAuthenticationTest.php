@@ -20,7 +20,7 @@ class AccountAuthenticationTest extends TestCase
     {
         Notification::fake();
 
-        $this->postJson('/register', [
+        $this->postJson('/api/register', [
             'name' => 'New Buyer',
             'email' => 'New-Buyer@example.test',
             'password' => 'account-password',
@@ -35,7 +35,7 @@ class AccountAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user, 'web');
         Notification::assertSentTo($user, VerifyEmail::class);
 
-        $this->getJson('/me')->assertOk()->assertJson(fn (AssertableJson $json) => $json
+        $this->getJson('/api/me')->assertOk()->assertJson(fn (AssertableJson $json) => $json
             ->where('id', $user->id)
             ->where('name', 'New Buyer')
             ->where('email', 'new-buyer@example.test')
@@ -50,7 +50,7 @@ class AccountAuthenticationTest extends TestCase
         User::factory()->create(['email' => 'existing@example.test']);
         Notification::fake();
 
-        $this->postJson('/register', [
+        $this->postJson('/api/register', [
             'name' => 'Second User',
             'email' => 'Existing@example.test',
             'password' => 'account-password',
@@ -68,6 +68,21 @@ class AccountAuthenticationTest extends TestCase
         $url = (new VerifyEmail)->toMail($user)->actionUrl;
 
         $this->getJson($url)->assertOk();
+
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+        $this->assertGuest('web');
+    }
+
+    public function test_a_verification_link_opened_in_the_browser_redirects_to_the_frontend(): void
+    {
+        config(['app.frontend_url' => 'https://frontend.example.test/']);
+
+        $user = User::factory()->unverified()->create();
+        $url = (new VerifyEmail)->toMail($user)->actionUrl;
+
+        $this->get($url)
+            ->assertRedirect('https://frontend.example.test/email/verified')
+            ->assertHeader('Referrer-Policy', 'no-referrer');
 
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
         $this->assertGuest('web');
@@ -98,7 +113,7 @@ class AccountAuthenticationTest extends TestCase
         $user = User::factory()->unverified()->create();
         Notification::fake();
 
-        $this->actingAs($user, 'web')->postJson('/email/verification-notification')->assertNoContent();
+        $this->actingAs($user, 'web')->postJson('/api/email/verification-notification')->assertNoContent();
 
         Notification::assertSentTo($user, VerifyEmail::class);
     }
@@ -109,7 +124,7 @@ class AccountAuthenticationTest extends TestCase
         $this->withSession(['initiated' => true]);
         $guestSessionId = session()->getId();
 
-        $this->postJson('/login', [
+        $this->postJson('/api/login', [
             'email' => $user->email,
             'password' => 'original-password',
         ])->assertNoContent();
@@ -119,11 +134,11 @@ class AccountAuthenticationTest extends TestCase
         $this->getJson('/api/user')->assertOk()->assertJsonPath('id', $user->id);
 
         $signedInSessionId = session()->getId();
-        $this->postJson('/logout')->assertNoContent();
+        $this->postJson('/api/logout')->assertNoContent();
 
         $this->assertNotSame($signedInSessionId, session()->getId());
         $this->assertGuest('web');
-        $this->get('/me')->assertUnauthorized();
+        $this->get('/api/me')->assertUnauthorized();
     }
 
     public function test_invalid_login_attempts_are_rate_limited(): void
@@ -132,12 +147,12 @@ class AccountAuthenticationTest extends TestCase
         $payload = ['email' => $user->email, 'password' => 'wrong-password'];
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->postJson('/login', $payload)
+            $this->postJson('/api/login', $payload)
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors('email');
         }
 
-        $this->postJson('/login', $payload)->assertTooManyRequests();
+        $this->postJson('/api/login', $payload)->assertTooManyRequests();
         $this->assertGuest('web');
     }
 
@@ -152,7 +167,7 @@ class AccountAuthenticationTest extends TestCase
         $anotherUser = User::factory()->create(['password' => 'different-original']);
         Notification::fake();
 
-        $this->postJson('/forgot-password', ['email' => $user->email])->assertAccepted();
+        $this->postJson('/api/forgot-password', ['email' => $user->email])->assertAccepted();
 
         $notification = Notification::sent($user, ResetPassword::class)->sole();
         $this->assertSame(
@@ -167,15 +182,15 @@ class AccountAuthenticationTest extends TestCase
             'password_confirmation' => 'changed-password',
         ];
 
-        $this->postJson('/reset-password', [...$payload, 'email' => $anotherUser->email])
+        $this->postJson('/api/reset-password', [...$payload, 'email' => $anotherUser->email])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('email');
         $this->assertTrue(Hash::check('different-original', $anotherUser->fresh()->password));
 
-        $this->postJson('/reset-password', $payload)->assertNoContent();
+        $this->postJson('/api/reset-password', $payload)->assertNoContent();
         $this->assertTrue(Hash::check('changed-password', $user->fresh()->password));
 
-        $this->postJson('/reset-password', $payload)
+        $this->postJson('/api/reset-password', $payload)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('email');
         $this->assertGuest('web');
@@ -186,8 +201,8 @@ class AccountAuthenticationTest extends TestCase
         $user = User::factory()->create();
         Notification::fake();
 
-        $known = $this->postJson('/forgot-password', ['email' => $user->email])->assertAccepted();
-        $this->postJson('/forgot-password', ['email' => 'missing@example.test'])
+        $known = $this->postJson('/api/forgot-password', ['email' => $user->email])->assertAccepted();
+        $this->postJson('/api/forgot-password', ['email' => 'missing@example.test'])
             ->assertAccepted()
             ->assertExactJson($known->json());
 
