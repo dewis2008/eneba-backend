@@ -17,6 +17,7 @@ class PasswordResetService
     {
         $email = Str::lower($email);
 
+        // Issue the reset token under the same account lock used to consume it //
         $this->withLockedAccount($email, fn () => Password::sendResetLink(['email' => $email]));
     }
 
@@ -28,9 +29,11 @@ class PasswordResetService
         $status = $this->withLockedAccount($email, function () use ($credentials): string {
             return Password::reset($credentials, function (User $user, string $password): void {
                 $user->password = Hash::make($password);
+                // Rotate the remember token when replacing the password //
                 $user->setRememberToken(Str::random(60));
                 $user->save();
 
+                // Dispatch the event within the password reset transaction //
                 event(new PasswordReset($user));
             });
         });
@@ -41,8 +44,11 @@ class PasswordResetService
     private function withLockedAccount(string $email, Closure $operation): string
     {
         return DB::transaction(function () use ($email, $operation): string {
-            // Serialize reset token issuance and consumption for the same account.
-            User::where('email', $email)->lockForUpdate()->first(['id']);
+            // Serialize reset token issuance and consumption for the same account //
+            User::query()
+                ->where('email', $email)
+                ->lockForUpdate()
+                ->first(['id']);
 
             return $operation();
         });

@@ -110,6 +110,7 @@ class BrowserSessionTest extends TestCase
         ]);
     }
 
+    // Send requests through the HTTP kernel to exercise browser middleware and cookies //
     private function browserRequest(
         array &$cookies,
         string $method,
@@ -136,7 +137,7 @@ class BrowserSessionTest extends TestCase
             }
         }
 
-        // Laravel skips CSRF validation in the testing environment.
+        // Laravel skips CSRF validation in the testing environment //
         $environment = $this->app->environment();
         $this->app->instance('env', 'local');
         try {

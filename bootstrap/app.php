@@ -14,10 +14,13 @@ return Application::configure(basePath: dirname(__DIR__))
         then: fn () => require __DIR__.'/../routes/api.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Use session cookies for first-party API requests //
         $middleware->statefulApi();
+        // Check email verification before resolving route models //
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureEmailIsVerified::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Return API errors as JSON even without an explicit Accept header //
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

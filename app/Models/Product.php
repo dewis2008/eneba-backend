@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'description', 'platform', 'region', 'edition', 'image_url', 'is_active'])]
 class Product extends Model
 {
+    // Default new products to visible in the catalog //
     protected $attributes = ['is_active' => true];
 
     protected function casts(): array
@@ -36,6 +37,7 @@ class Product extends Model
         $query->where('platform', $platform);
     }
 
+    // Use the catalog's literal text search for product names and slugs //
     #[Scope]
     protected function search(Builder $query, string $term): void
     {

@@ -8,6 +8,7 @@ use Illuminate\Support\Arr;
 
 class ListProductKeysRequest extends FormRequest
 {
+    // Accept pagination only for the inventory list //
     public function rules(): array
     {
         return Arr::only(CatalogFilters::RULES, ['page', 'per_page']);

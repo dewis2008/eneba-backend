@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 
 class ListProductsRequest extends FormRequest
 {
+    // Accept the shared search and pagination filters plus the admin product status //
     public function rules(): array
     {
         return [

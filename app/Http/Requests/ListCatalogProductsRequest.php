@@ -7,6 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class ListCatalogProductsRequest extends FormRequest
 {
+    // Combine shared search and page rules with public catalog filters //
     public function rules(): array
     {
         return [

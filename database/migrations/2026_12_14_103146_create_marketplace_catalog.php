@@ -9,6 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Add catalog administrator access to user accounts //
         Schema::table('users', function (Blueprint $table) {
             $table->boolean('is_admin')->default(false);
             $table->dateTime('email_verified_at')->nullable()->change();
@@ -42,6 +43,7 @@ return new class extends Migration
             $table->dateTime('updated_at');
         });
 
+        // Link seller listings to shared catalog products //
         Schema::create('offers', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_id')->constrained();
@@ -56,6 +58,7 @@ return new class extends Migration
             $table->index(['product_id', 'status', 'currency', 'price_minor']);
         });
 
+        // Keep one cart per buyer //
         Schema::create('carts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->unique()->constrained();

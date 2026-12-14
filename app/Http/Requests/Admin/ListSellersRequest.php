@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 
 class ListSellersRequest extends FormRequest
 {
+    // Accept the shared search and pagination filters plus the seller status //
     public function rules(): array
     {
         return [

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Uri;
 
+// Use the configured frontend origin for credentialed browser requests //
 $frontendOrigin = Uri::of((string) env('FRONTEND_URL'))->origin();
 
 return [

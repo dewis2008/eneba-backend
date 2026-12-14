@@ -41,6 +41,7 @@ return new class extends Migration
 
             $table->unique(['payment_id', 'provider_refund_id']);
             $table->unique(['id', 'order_id']);
+            // Require the refund and its payment to belong to the same order //
             $table->foreign(['payment_id', 'order_id'], 'refunds_payment_order_fk')
                 ->references(['id', 'order_id'])->on('payments');
         });
@@ -61,6 +62,7 @@ return new class extends Migration
 
             $table->unique(['refund_id', 'order_item_id']);
             $table->unique(['id', 'seller_id']);
+            // Keep refund items tied to the same order and the original seller //
             $table->foreign(['refund_id', 'order_id'], 'refund_items_refund_order_fk')
                 ->references(['id', 'order_id'])->on('refunds');
             $table->foreign(['order_item_id', 'order_id', 'seller_id'], 'refund_items_order_item_order_seller_fk')
@@ -100,6 +102,7 @@ return new class extends Migration
             $table->unique(['id', 'seller_id']);
         });
 
+        // Deduplicate incoming events within each provider account //
         Schema::create('payment_events', function (Blueprint $table) {
             $table->id();
             $table->foreignId('payment_id')->nullable()->constrained();
@@ -131,6 +134,7 @@ return new class extends Migration
             $table->dateTime('created_at');
 
             $table->index(['seller_id', 'currency', 'available_at']);
+            // Keep ledger links within the same seller account //
             $table->foreign(['seller_order_id', 'seller_id'], 'seller_ledger_entries_seller_order_seller_fk')
                 ->references(['id', 'seller_id'])->on('seller_orders');
             $table->foreign(['refund_item_id', 'seller_id'], 'seller_ledger_entries_refund_item_seller_fk')

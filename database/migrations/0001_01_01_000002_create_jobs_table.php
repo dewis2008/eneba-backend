@@ -21,6 +21,7 @@ return new class extends Migration
             $table->unsignedInteger('created_at');
         });
 
+        // Track completion and failures for queued batches //
         Schema::create('job_batches', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('name');
@@ -34,6 +35,7 @@ return new class extends Migration
             $table->integer('finished_at')->nullable();
         });
 
+        // Retain failed jobs and their exceptions for inspection or retry //
         Schema::create('failed_jobs', function (Blueprint $table) {
             $table->id();
             $table->string('uuid')->unique();

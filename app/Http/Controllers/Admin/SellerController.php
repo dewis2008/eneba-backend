@@ -18,54 +18,89 @@ class SellerController
 {
     public function index(ListSellersRequest $request): AnonymousResourceCollection
     {
+        // Get validated filters //
         $filters = $request->validated();
 
-        $sellers = Seller::orderBy('display_name')->orderBy('id');
+        // Start the seller query //
+        $sellers = Seller::query();
 
+        // Search seller names and slugs //
         if (isset($filters['q'])) {
             $sellers->search($filters['q']);
         }
 
+        // Filter by seller status when provided //
         if (isset($filters['status'])) {
             $sellers->where('status', $filters['status']);
         }
 
-        return SellerResource::collection($sellers->paginate((int) ($filters['per_page'] ?? 20))->appends($filters));
+        // Keep the filters in pagination links and use the ID to break name ties //
+        return SellerResource::collection(
+            $sellers
+                ->orderBy('display_name')
+                ->orderBy('id')
+                ->paginate((int) ($filters['per_page'] ?? 20))
+                ->appends($filters)
+        );
     }
 
-    public function show(string $seller): SellerResource
+    // Use route model binding to return one seller //
+    public function show(Seller $seller): SellerResource
     {
-        return new SellerResource(Seller::findOrFail($seller));
+        return new SellerResource($seller);
     }
 
     public function store(StoreSellerRequest $request): SellerResource
     {
+        // Get the validated seller fields //
         $fields = $request->validated();
+
+        // Assign the owner separately from the mass-assignable fields //
         $seller = new Seller;
         $seller->owner_user_id = (int) $fields['owner_user_id'];
 
-        return $this->saveSeller($seller, Arr::except($fields, 'owner_user_id'));
+        return $this->saveSeller(
+            $seller,
+            Arr::except($fields, 'owner_user_id')
+        );
     }
 
     public function update(UpdateSellerRequest $request): SellerResource
     {
-        return $this->saveSeller($request->seller(), $request->validated());
+        // Use the seller resolved after admin authorization //
+        return $this->saveSeller(
+            $request->seller(),
+            $request->validated()
+        );
     }
 
-    public function destroy(string $seller): Response
+    public function destroy(Seller $seller): Response
     {
-        $record = Seller::findOrFail($seller);
-        Seller::whereKey($record->id)->where('status', '!=', SellerStatus::Archived)->update(['status' => SellerStatus::Archived]);
+        // Archive the seller in one conditional update to preserve its history //
+        Seller::query()
+            ->whereKey($seller->getKey())
+            ->where('status', '!=', SellerStatus::Archived)
+            ->update([
+                'status' => SellerStatus::Archived,
+            ]);
 
+        // Return a 204 response without a body //
         return response()->noContent();
     }
 
-    private function saveSeller(Seller $seller, array $fields): SellerResource
-    {
+    private function saveSeller(
+        Seller $seller,
+        array $fields
+    ): SellerResource {
         try {
             $seller->fill($fields)->save();
         } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['slug' => __('validation.unique', ['attribute' => 'slug'])]);
+            // Return the same slug validation error if another write wins the race //
+            throw ValidationException::withMessages([
+                'slug' => __('validation.unique', [
+                    'attribute' => 'slug',
+                ]),
+            ]);
         }
 
         return new SellerResource($seller);

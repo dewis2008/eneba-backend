@@ -83,6 +83,7 @@ class CatalogManagementTest extends TestCase
         $this->getJson('/api/admin/products')->assertUnauthorized();
         $this->postJson("/api/sellers/{$seller}/offers", [])->assertUnauthorized();
 
+        // Verify that authorization wins even for nonexistent admin update targets //
         foreach ([$buyer, $sellerOwner, $unverifiedAdmin] as $user) {
             $this->signInAs($user);
             $this->getJson('/api/admin/sellers')->assertForbidden();
@@ -185,6 +186,7 @@ class CatalogManagementTest extends TestCase
         $offer = $this->createOffer($product, $seller);
         $history = $this->createOrderHistory($offer, $seller, $buyer);
         $this->addKey($offer);
+        // Compare public visibility before and after each archive operation //
         $listing = '/api/products/game/offers';
 
         $this->getJson($listing)->assertOk()->assertJsonPath('data.0.id', $offer);

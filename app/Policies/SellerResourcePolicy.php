@@ -12,6 +12,7 @@ class SellerResourcePolicy
 {
     public function view(User $user, Seller|Offer|SellerOrder $resource): Response
     {
+        // Allow administrators to read seller records across owners //
         if ($user->is_admin) {
             return Response::allow();
         }
@@ -19,6 +20,7 @@ class SellerResourcePolicy
         return $this->ownerAccess($user, $resource);
     }
 
+    // Require ownership for offer management, including for administrators //
     public function manageOffers(User $user, Seller|Offer $resource): Response
     {
         return $this->ownerAccess($user, $resource);
@@ -26,6 +28,7 @@ class SellerResourcePolicy
 
     private function ownerAccess(User $user, Seller|Offer|SellerOrder $resource): Response
     {
+        // Check the owner directly for sellers and through the seller relation for their records //
         $ownsSeller = $resource instanceof Seller
             ? $user->id === $resource->owner_user_id
             : $resource->seller()->where('owner_user_id', $user->id)->exists();

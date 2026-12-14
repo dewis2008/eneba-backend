@@ -14,6 +14,7 @@ class ProductKeyFingerprint
             ? base64_decode(substr($configured, 7), strict: true)
             : false;
 
+        // Require a 32-byte fingerprint secret distinct from the encryption key //
         return $secret !== false && strlen($secret) === 32 && ! hash_equals(Crypt::getKey(), $secret)
             ? $secret
             : null;
@@ -24,6 +25,7 @@ class ProductKeyFingerprint
         #[SensitiveParameter] string $key,
         #[SensitiveParameter] string $secret,
     ): string {
+        // Include the platform and uppercase key in the fingerprint for platform-wide deduplication //
         $message = json_encode([$platform, mb_strtoupper($key, 'UTF-8')], JSON_THROW_ON_ERROR);
 
         return hash_hmac('sha256', $message, $secret, binary: true);

@@ -17,16 +17,19 @@ class RegisteredUserController
     {
         $attributes = $request->validated();
 
+        // Hash the password before creating the account //
         $attributes['password'] = Hash::make($attributes['password']);
 
         try {
             $user = User::create($attributes);
         } catch (UniqueConstraintViolationException) {
+            // Map a concurrent duplicate registration to the email validation error //
             throw ValidationException::withMessages([
                 'email' => __('validation.unique', ['attribute' => 'email']),
             ]);
         }
 
+        // Start the browser session and dispatch the registration event //
         Auth::guard('web')->login($user);
         event(new Registered($user));
 

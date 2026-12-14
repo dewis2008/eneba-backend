@@ -13,6 +13,7 @@ class ProductKeyCsv
         $stream = fopen($file->getPathname(), 'rb');
 
         try {
+            // Skip the optional UTF-8 byte order mark before checking the header //
             if (fread($stream, 3) !== "\xEF\xBB\xBF") {
                 rewind($stream);
             }
@@ -23,6 +24,7 @@ class ProductKeyCsv
 
             $rows = [];
 
+            // Track physical row numbers for import errors and enforce the batch limit //
             for ($number = 2; ($field = $this->readField($stream)) !== false; $number++) {
                 if ($number > 1001) {
                     throw ValidationException::withMessages(['file' => 'The CSV may contain at most 1,000 data records.']);
@@ -33,6 +35,7 @@ class ProductKeyCsv
 
             return $rows;
         } finally {
+            // Close the upload stream on both success and validation failure //
             fclose($stream);
         }
     }
@@ -46,7 +49,7 @@ class ProductKeyCsv
             return false;
         }
 
-        // A key occupies one line. An unclosed quote must not consume the next key.
+        // Read keys one line at a time so an unclosed quote cannot consume the next key //
         $record = rtrim($line, "\r\n");
 
         return preg_match('/\A(?:"(?:[^"\r\n]++|"")*"|[^",\r\n]*)\z/', $record) === 1

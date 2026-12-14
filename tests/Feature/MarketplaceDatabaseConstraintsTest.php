@@ -143,6 +143,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
         ]);
     }
 
+    // Assert the exact foreign key so another database error cannot satisfy the test //
     private function expectForeignKeyViolation(string $constraint): void
     {
         $this->expectException(QueryException::class);

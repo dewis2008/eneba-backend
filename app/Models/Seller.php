@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[UsePolicy(SellerResourcePolicy::class)]
 class Seller extends Model
 {
+    // Start new sellers in the pending state //
     protected $attributes = ['status' => SellerStatus::Pending->value];
 
     protected function casts(): array
@@ -36,6 +37,7 @@ class Seller extends Model
         $query->where('status', SellerStatus::Active);
     }
 
+    // Use the same literal text search for seller names and slugs //
     #[Scope]
     protected function search(Builder $query, string $term): void
     {

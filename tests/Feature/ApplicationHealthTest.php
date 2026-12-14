@@ -15,6 +15,7 @@ class ApplicationHealthTest extends TestCase
 
     public function test_redis_cache_reads_back_a_stored_value(): void
     {
+        // Exercise the real Redis store even though the default test cache is an array //
         $cache = Cache::store('redis');
         $key = 'health-check:'.Str::uuid();
 
@@ -23,6 +24,7 @@ class ApplicationHealthTest extends TestCase
 
             $this->assertSame('healthy', $cache->get($key));
         } finally {
+            // Remove the unique health-check key even if the assertion fails //
             $cache->forget($key);
         }
     }

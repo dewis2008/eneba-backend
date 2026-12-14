@@ -11,6 +11,7 @@ class BuyerResourcePolicy
 {
     public function view(User $user, Cart|Order $resource): Response
     {
+        // Allow the buyer or an administrator to read the record and hide it from others //
         return $user->is_admin || $user->id === $resource->user_id
             ? Response::allow()
             : Response::denyAsNotFound();

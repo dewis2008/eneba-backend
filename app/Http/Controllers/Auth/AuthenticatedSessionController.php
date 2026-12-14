@@ -12,19 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 class AuthenticatedSessionController
 {
-    public function store(LoginRequest $request): Response
-    {
-        $credentials = $request->validated();
-
-        $credentials['email'] = Str::lower($credentials['email']);
-
-        if (! Auth::guard('web')->attempt($credentials)) {
-            throw ValidationException::withMessages(['email' => __('auth.failed')]);
-        }
-
-        return response()->noContent();
-    }
-
+    // Return the account fields needed by the signed-in frontend //
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -35,10 +23,26 @@ class AuthenticatedSessionController
         ]);
     }
 
+    public function store(LoginRequest $request): Response
+    {
+        $credentials = $request->validated();
+
+        // Normalize email the same way as registration //
+        $credentials['email'] = Str::lower($credentials['email']);
+
+        // Authenticate using the browser session //
+        if (! Auth::guard('web')->attempt($credentials)) {
+            throw ValidationException::withMessages(['email' => __('auth.failed')]);
+        }
+
+        return response()->noContent();
+    }
+
     public function destroy(Request $request): Response
     {
         Auth::guard('web')->logout();
 
+        // Clear the session and rotate the CSRF token after logout //
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

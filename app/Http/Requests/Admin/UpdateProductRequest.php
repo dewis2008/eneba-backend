@@ -8,6 +8,7 @@ class UpdateProductRequest extends ProductRequest
 {
     private ?Product $product = null;
 
+    // Validate required catalog fields only when they are present in the patch //
     public function rules(): array
     {
         return $this->productRules(['sometimes', 'required'], $this->product());
@@ -15,6 +16,7 @@ class UpdateProductRequest extends ProductRequest
 
     public function product(): Product
     {
-        return $this->product ??= Product::findOrFail($this->route('product'));
+        // Cache the product so validation and the controller use the same record //
+        return $this->product ??= Product::query()->findOrFail($this->route('product'));
     }
 }

@@ -8,6 +8,7 @@ class ProductKeyPlatform
 {
     public static function idFor(string $platform): int
     {
+        // Resolve the platform using the same collation as the catalog //
         $matchingPlatform = DB::table('product_key_platforms')->where('name', $platform);
         $id = $matchingPlatform->value('id');
 
@@ -17,7 +18,7 @@ class ProductKeyPlatform
 
         DB::table('product_key_platforms')->insertOrIgnore(['name' => $platform]);
 
-        // See a platform inserted by a concurrent transaction even if our snapshot predates it.
+        // Read a concurrently inserted platform even when the transaction snapshot predates it //
         return (int) $matchingPlatform->lockForUpdate()->soleValue('id');
     }
 }
