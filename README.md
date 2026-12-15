@@ -65,6 +65,8 @@ Route a successful payment directly to order history or the order confirmation s
 
 ### Database setup
 
+![Eneba database entity–relationship diagram](eneba_db.png)
+
 Run the current migration set against an empty database. To reuse a local demo database from an earlier version, run `./vendor/bin/sail artisan migrate:fresh --seed`. This drops every table in the configured database and replaces its contents with demo data.
 
 ### Deployment
