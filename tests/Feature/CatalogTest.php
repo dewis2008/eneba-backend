@@ -75,7 +75,7 @@ class CatalogTest extends TestCase
     {
         // Contrast stocked active sellers with offers that should be filtered out //
         $product = $this->createProduct('game');
-        $north = $this->createSeller('north', ['display_name' => 'North Shop', 'provider_account_id' => 'private']);
+        $north = $this->createSeller('north', ['display_name' => 'North Shop']);
         $south = $this->createSeller('south');
         $inactiveSeller = $this->createSeller('suspended', ['status' => 'suspended']);
         $northOffer = $this->createOffer($product, $north, ['price_minor' => 1100]);

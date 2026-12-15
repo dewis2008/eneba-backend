@@ -71,11 +71,6 @@ class CreateOrder
                     'edition' => $offer->product->edition,
                     'quantity' => $quantity,
                     'unit_price_minor' => $price,
-                    'discount_minor' => 0,
-                    'tax_minor' => 0,
-                    'buyer_fee_minor' => 0,
-                    'commission_minor' => 0,
-                    'seller_proceeds_minor' => $quantity * $price,
                 ]);
 
                 $this->reserve($offer, $item, $order);

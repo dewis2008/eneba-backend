@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\Payment;
 use Illuminate\Support\Facades\Config;
+use RuntimeException;
 use Stripe\Checkout\Session;
 use Stripe\Exception\InvalidRequestException;
 use Stripe\StripeClient;
@@ -56,8 +57,17 @@ class StripeCheckoutGateway
         }
     }
 
-    private function client(): StripeClient
+    public function client(): StripeClient
     {
-        return new StripeClient(Config::string('services.stripe.secret'));
+        $key = self::testKey() ?? throw new RuntimeException('Configure a Stripe test-mode secret key.');
+
+        return new StripeClient($key);
+    }
+
+    public static function testKey(): ?string
+    {
+        $key = Config::get('services.stripe.secret');
+
+        return is_string($key) && preg_match('/\A(?:sk|rk)_test_\S+\z/', $key) === 1 ? $key : null;
     }
 }

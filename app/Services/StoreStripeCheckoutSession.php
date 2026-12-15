@@ -27,10 +27,10 @@ class StoreStripeCheckoutSession
                 if ($session->status === 'complete' && $session->payment_status === 'paid') {
                     // The capture processor confirms payment using the original success event.
                     $payment->status = PaymentStatus::Pending;
-                } else {
-                    $payment->status = $order->canAcceptPayment() && $session->status !== 'expired'
-                        ? PaymentStatus::Ready
-                        : PaymentStatus::Expired;
+                } elseif (! $order->canAcceptPayment() || $session->status === 'expired') {
+                    $payment->status = PaymentStatus::Expired;
+                } elseif ($payment->status !== PaymentStatus::Failed) {
+                    $payment->status = PaymentStatus::Ready;
                 }
             }
 

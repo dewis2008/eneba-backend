@@ -8,7 +8,6 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -18,9 +17,6 @@ class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        // Reserve catalog management for administrators //
-        Gate::define('manage-finances', fn (User $user): bool => $user->is_admin);
-        Gate::define('manage-catalog', fn (User $user): bool => $user->is_admin);
         // Send the reset link to the frontend with the token and email //
         ResetPassword::createUrlUsing(function (User $user, string $token): string {
             $query = http_build_query([

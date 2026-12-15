@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\PaymentStatus;
 use App\Enums\ProductKeyStatus;
+use App\Jobs\ReverseUnusedStripeCapture;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
@@ -13,9 +14,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-class ProcessStripeCapture
+class ProcessStripePayment
 {
-    public function __construct(private FulfillOrder $fulfillment, private ReverseUnusedCapture $reversals) {}
+    public function __construct(private FulfillOrder $fulfillment) {}
 
     public function handle(int $eventId): void
     {
@@ -38,18 +39,19 @@ class ProcessStripeCapture
 
     private function process(PaymentEvent $event): ?int
     {
-        if ($event->provider !== Payment::STRIPE || $event->event_type !== 'payment_intent.succeeded') {
+        if ($event->provider !== Payment::STRIPE || ! in_array($event->event_type, ['payment_intent.succeeded', 'payment_intent.payment_failed'], true)) {
             return null;
         }
 
         $intent = $event->payload['data']['object'] ?? [];
         $ref = $intent['metadata']['payment_ref'] ?? null;
         $intentId = $intent['id'] ?? null;
-        $amount = $intent['amount_received'] ?? null;
+        $succeeded = $event->event_type === 'payment_intent.succeeded';
+        $amount = $intent[$succeeded ? 'amount_received' : 'amount'] ?? null;
         $currency = $intent['currency'] ?? null;
         $timestamp = $event->payload['created'] ?? null;
 
-        if (($intent['object'] ?? null) !== 'payment_intent' || ($intent['status'] ?? null) !== 'succeeded'
+        if (($intent['object'] ?? null) !== 'payment_intent' || ($succeeded && ($intent['status'] ?? null) !== 'succeeded')
             || ! is_string($ref) || ! Str::isUuid($ref)
             || ! is_string($intentId) || ! preg_match('/\Api_[A-Za-z0-9_]{1,188}\z/', $intentId)
             || ! is_int($amount) || $amount < 1
@@ -68,13 +70,26 @@ class ProcessStripeCapture
         // Expiry and competing captures also take this order lock.
         $order = Order::lockForUpdate()->findOrFail($attempt->order_id);
         $payment = Payment::lockForUpdate()->findOrFail($attempt->id);
+        $currency = strtoupper($currency);
+        if (! $succeeded) {
+            if ($amount !== $payment->amount_minor || $currency !== $payment->currency) {
+                return null;
+            }
+
+            // Checkout can retry a declined card on the same session.
+            if ($order->canAcceptPayment() && in_array($payment->status, [PaymentStatus::Pending, PaymentStatus::Ready], true)) {
+                $payment->update(['status' => PaymentStatus::Failed]);
+            }
+
+            return $payment->id;
+        }
+
         $known = StripePaymentCapture::where('stripe_intent_id', $intentId)->lockForUpdate()->first();
 
         if ($known !== null) {
             return $known->payment_id === $payment->id ? $payment->id : null;
         }
 
-        $currency = strtoupper($currency);
         // For automatic card captures this is when Stripe recorded success, not when delivery arrived.
         $capturedAt = Carbon::createFromTimestampUTC($timestamp);
         $reason = $this->reconciliationReason($order, $payment, $amount, $currency, $capturedAt, $intent['capture_method'] ?? null);
@@ -103,7 +118,9 @@ class ProcessStripeCapture
             $payment->update(['status' => PaymentStatus::Review, 'provider_payment_id' => $intentId, 'paid_at' => $capturedAt]);
         }
 
-        $this->reversals->handle($capture);
+        if (in_array($reason, StripePaymentCapture::REVERSIBLE_REASONS, true)) {
+            ReverseUnusedStripeCapture::dispatch($capture->id)->afterCommit();
+        }
 
         return $payment->id;
     }
@@ -117,12 +134,12 @@ class ProcessStripeCapture
         mixed $captureMethod,
     ): ?string {
         return match (true) {
-            $order->confirmed_payment_id !== null || $payment->provider_payment_id !== null => 'additional_capture',
             $capturedAt->lt($payment->created_at) || $capturedAt->gt(now()->addMinutes(5)) => 'invalid_capture_time',
-            $capturedAt->gte($order->expires_at) => 'late_capture',
             (string) $order->total_minor !== (string) $amount || (string) $payment->amount_minor !== (string) $amount => 'amount_mismatch',
             $order->currency !== $currency || $payment->currency !== $currency => 'currency_mismatch',
             $captureMethod !== 'automatic' => 'unsupported_capture',
+            $order->confirmed_payment_id !== null || $payment->provider_payment_id !== null => 'additional_capture',
+            $capturedAt->gte($order->expires_at) => 'late_capture',
             $order->status !== Order::PENDING => 'reservation_unavailable',
             default => null,
         };

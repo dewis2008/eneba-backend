@@ -5,16 +5,14 @@ namespace Tests\Feature;
 use App\Jobs\CreateStripeCheckoutSession;
 use App\Jobs\ProcessStripeWebhook;
 use App\Jobs\ReleaseExpiredReservations;
-use App\Jobs\SubmitStripeRefund;
+use App\Jobs\ReverseUnusedStripeCapture;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
-use App\Models\Refund;
+use App\Models\StripePaymentCapture;
 use App\Models\User;
-use App\Services\ApplyStripeRefund;
 use App\Services\FulfillOrder;
-use App\Services\StripeRefundGateway;
+use App\Services\StripeCheckoutGateway;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -98,6 +96,35 @@ class StripeWebhookTest extends TestCase
         $this->assertDatabaseHas('product_keys', ['order_item_id' => $item->id, 'status' => 'sold']);
     }
 
+    public function test_a_declined_payment_can_retry_and_a_late_failure_cannot_undo_delivery(): void
+    {
+        $this->freezeTime();
+        $payment = $this->startPayment();
+        $checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_retry';
+        $payment->update(['status' => 'ready', 'checkout_session_id' => 'cs_test_retry', 'checkout_url' => $checkoutUrl]);
+        $failed = $this->capture($payment, 'evt_declined', fields: ['status' => 'requires_payment_method', 'amount' => 1000]);
+        $failed['type'] = 'payment_intent.payment_failed';
+
+        $this->sendEvent($failed)->assertNoContent();
+        $this->sendEvent($failed)->assertNoContent();
+        $this->assertDatabaseCount('payment_events', 1);
+        $this->assertDatabaseCount('stripe_payment_captures', 0);
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'pending']);
+        $this->assertDatabaseHas('product_keys', ['status' => 'reserved']);
+
+        $this->postJson("/api/orders/{$payment->order_id}/payments")->assertAccepted()
+            ->assertJsonPath('data.id', $payment->id)
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.checkout_url', $checkoutUrl);
+
+        $this->sendEvent($this->capture($payment, 'evt_retry_succeeded'))->assertNoContent();
+        $this->sendEvent([...$failed, 'id' => 'evt_failure_delivered_late'])->assertNoContent();
+
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'paid']);
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'fulfilled']);
+        $this->assertDatabaseHas('product_keys', ['status' => 'sold']);
+    }
+
     public function test_invalid_stale_and_wrong_mode_signatures_or_events_are_refused(): void
     {
         // Change signature timing and event mode independently to exercise acceptance checks //
@@ -145,16 +172,14 @@ class StripeWebhookTest extends TestCase
         $payment = $this->startPayment();
 
         $this->travel(15)->minutes();
-        $event = $this->capture($payment, fields: ['amount_received' => 1200]);
+        $event = $this->capture($payment);
         $this->sendEvent($event)->assertNoContent();
         $this->sendEvent($event)->assertNoContent();
 
-        $refund = Refund::sole();
-        $this->assertSame(1200, $refund->amount_minor);
-        $this->assertSame('pi_test_fixture', $refund->stripeIntentId());
-        Queue::assertPushed(SubmitStripeRefund::class, fn ($job) => $job->refundId === $refund->id);
-        $this->assertDatabaseCount('refund_items', 0);
-        $this->assertDatabaseCount('seller_ledger_entries', 0);
+        $capture = StripePaymentCapture::sole();
+        $this->assertSame(1000, $capture->amount_minor);
+        $this->assertSame('pi_test_fixture', $capture->stripe_intent_id);
+        Queue::assertPushed(ReverseUnusedStripeCapture::class, fn ($job) => $job->captureId === $capture->id);
 
         $this->assertDatabaseHas('stripe_payment_captures', [
             'payment_id' => $payment->id, 'reconciliation_reason' => 'late_capture',
@@ -236,9 +261,9 @@ class StripeWebhookTest extends TestCase
         $this->assertDatabaseCount('stripe_payment_captures', 2);
     }
 
-    public function test_an_additional_capture_refunds_its_own_intent_without_touching_the_sale_or_winning_balance(): void
+    public function test_an_additional_capture_refunds_only_its_own_intent_once(): void
     {
-        // Refund the extra PaymentIntent after the original capture has posted seller earnings //
+        // Refund the extra PaymentIntent after fulfilling the order //
         $this->freezeTime();
         $payment = $this->startPayment();
         $this->sendEvent($this->capture($payment, 'evt_winning_payment', 'pi_winning_payment'))->assertNoContent();
@@ -246,14 +271,15 @@ class StripeWebhookTest extends TestCase
         $this->sendEvent($additional)->assertNoContent();
         $this->sendEvent([...$additional, 'id' => 'evt_unused_again'])->assertNoContent();
 
-        $refund = Refund::sole();
-        $this->assertSame($payment->id, $refund->payment_id);
-        $this->assertSame('pi_unused_payment', $refund->stripeIntentId());
+        $capture = StripePaymentCapture::where('stripe_intent_id', 'pi_unused_payment')->sole();
+        Queue::assertPushed(ReverseUnusedStripeCapture::class, 1);
+        $this->assertSame($payment->id, $capture->payment_id);
+        $this->assertSame('pi_unused_payment', $capture->stripe_intent_id);
         $http = $this->mock(ClientInterface::class);
-        $http->shouldReceive('request')->once()->withArgs(function ($method, $url, $headers, $params) use ($refund) {
+        $http->shouldReceive('request')->once()->withArgs(function ($method, $url, $headers, $params) use ($capture) {
             $this->assertSame('pi_unused_payment', $params['payment_intent']);
             $this->assertSame(1000, $params['amount']);
-            $this->assertContains('Idempotency-Key: refund:'.$refund->request_key, $headers);
+            $this->assertContains('Idempotency-Key: refund:'.$capture->stripe_intent_id, $headers);
 
             return true;
         })->andReturn([json_encode([
@@ -263,48 +289,37 @@ class StripeWebhookTest extends TestCase
             'payment_intent' => 'pi_unused_payment',
             'amount' => 1000,
             'currency' => 'eur',
-            'metadata' => ['refund_ref' => $refund->request_key],
+            'metadata' => ['refund_ref' => $capture->stripe_intent_id],
         ], JSON_THROW_ON_ERROR), 200, []]);
         $original = ApiRequestor::httpClient();
         ApiRequestor::setHttpClient($http);
 
         try {
-            $job = new SubmitStripeRefund($refund->id);
-            $job->handle(app(StripeRefundGateway::class), app(ApplyStripeRefund::class));
-            $job->handle(app(StripeRefundGateway::class), app(ApplyStripeRefund::class));
+            $job = new ReverseUnusedStripeCapture($capture->id);
+            $job->handle(app(StripeCheckoutGateway::class));
+            $job->handle(app(StripeCheckoutGateway::class));
         } finally {
             ApiRequestor::setHttpClient($original);
         }
 
-        $this->artisan('refunds:reverse-unused-captures')->assertSuccessful();
-        $this->assertDatabaseHas('refunds', ['id' => $refund->id, 'status' => 'succeeded']);
-        $this->assertDatabaseCount('refunds', 1);
-        $this->assertDatabaseCount('refund_items', 0);
-        $this->assertDatabaseCount('seller_ledger_entries', 1);
-        $this->assertDatabaseHas('seller_ledger_entries', ['kind' => 'sale', 'amount_minor' => 1000]);
+        $this->assertDatabaseHas('stripe_payment_captures', [
+            'id' => $capture->id, 'reversal_status' => 'succeeded', 'reversal_refund_id' => 're_unused_payment',
+        ]);
         $item = $payment->order->items()->sole();
         $this->assertDatabaseHas('product_keys', ['status' => 'sold', 'order_item_id' => $item->id]);
         $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => 'paid', 'provider_payment_id' => 'pi_winning_payment']);
 
-        Auth::forgetGuards();
-        $this->actingAs(User::factory()->create(['is_admin' => true]), 'web');
-        $this->postJson("/api/admin/orders/{$payment->order_id}/refunds", [
-            'items' => [['order_item_id' => $item->id]],
-        ], ['Idempotency-Key' => 'return-winning-capture'])
-            ->assertAccepted()->assertJsonPath('data.amount_minor', 1000);
     }
 
-    public function test_one_capture_fulfills_both_sellers_and_posts_each_sale_once(): void
+    public function test_one_capture_delivers_all_keys_across_multiple_sellers(): void
     {
-        // Use two seller groups in one order to verify independent ledger sales //
+        // Use two seller groups in one order to verify every key is delivered //
         $this->freezeTime();
         $secondSeller = $this->createSeller('second-shop');
         $secondOffer = $this->createOffer($this->createProduct('second-game'), $secondSeller, ['price_minor' => 1500]);
         $this->addKey($secondOffer);
         $this->addKey($secondOffer);
         $payment = $this->startPayment($secondOffer);
-
-        DB::table('order_items')->where('offer_id', $secondOffer)->update(['seller_proceeds_minor' => 2700]);
 
         $this->sendEvent($this->capture($payment))->assertNoContent();
 
@@ -320,14 +335,6 @@ class StripeWebhookTest extends TestCase
                 'status' => 'sold',
                 'reserved_until' => null,
             ])->count());
-            $this->assertDatabaseHas('seller_ledger_entries', [
-                'seller_id' => $group->seller_id,
-                'seller_order_id' => $group->id,
-                'kind' => 'sale',
-                'source_key' => 'sale:seller_order:'.$group->id,
-                'amount_minor' => $group->seller_id === $secondSeller ? 2700 : 1000,
-                'currency' => 'EUR',
-            ]);
         }
 
         $fulfilledAt = $order->fulfilled_at;
@@ -335,7 +342,6 @@ class StripeWebhookTest extends TestCase
         app(FulfillOrder::class)->handle($order->id);
         $this->sendEvent($this->capture($payment, 'evt_replayed_intent'))->assertNoContent();
 
-        $this->assertDatabaseCount('seller_ledger_entries', 2);
         $this->assertEquals($fulfilledAt, $order->fresh()->fulfilled_at);
     }
 
@@ -353,13 +359,11 @@ class StripeWebhookTest extends TestCase
 
         $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => 'fulfilled']);
         $this->assertDatabaseHas('product_keys', ['status' => 'sold']);
-        $this->assertDatabaseHas('seller_ledger_entries', ['kind' => 'sale', 'amount_minor' => 1000]);
-        $this->assertDatabaseCount('seller_ledger_entries', 1);
     }
 
     private function startPayment(?int $secondOffer = null): Payment
     {
-        Queue::fake([CreateStripeCheckoutSession::class, SubmitStripeRefund::class]);
+        Queue::fake([CreateStripeCheckoutSession::class, ReverseUnusedStripeCapture::class]);
         $offer = $this->createOffer($this->createProduct('game'), $this->createSeller('shop'));
         $this->addKey($offer);
         $this->actingAs(User::factory()->create(), 'web');

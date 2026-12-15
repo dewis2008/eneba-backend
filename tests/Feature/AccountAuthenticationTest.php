@@ -32,7 +32,6 @@ class AccountAuthenticationTest extends TestCase
             'email' => 'New-Buyer@example.test',
             'password' => 'account-password',
             'password_confirmation' => 'account-password',
-            'is_admin' => true,
             'email_verified_at' => now()->toDateTimeString(),
         ])->assertCreated();
 
@@ -47,8 +46,6 @@ class AccountAuthenticationTest extends TestCase
             ->where('name', 'New Buyer')
             ->where('email', 'new-buyer@example.test')
             ->where('email_verified_at', null)
-            ->where('is_admin', false)
-            ->where('is_seller', false)
         );
     }
 

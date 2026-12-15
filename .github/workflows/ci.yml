@@ -21,6 +21,7 @@ jobs:
       DB_PASSWORD: laravel_test_password
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
+      PRODUCT_KEY_HMAC_SECRET: 'base64:YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXphYmNkZWY='
 
     services:
       mysql:
@@ -65,8 +66,11 @@ jobs:
           cp .env.example .env
           php artisan key:generate --no-interaction
 
-      - name: Migrate test database
-        run: php artisan migrate --env=testing --force --no-interaction
+      - name: Migrate and seed the disposable database
+        run: php artisan migrate --env=testing --seed --force --no-interaction
+
+      - name: Check formatting
+        run: vendor/bin/pint --test
 
       - name: Run tests
         run: php artisan test
