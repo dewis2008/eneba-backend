@@ -1,5 +1,17 @@
 <?php
 
+/**
+ * Shared catalog filtering and search utility.
+ *
+ * Centralizes search and pagination validation rules.
+ * Provides case-insensitive search across multiple database
+ * columns while safely handling user input and preserving
+ * other query filters.
+ *
+ * Prevents duplication of validation and search logic
+ * across models and FormRequest classes.
+ */
+
 namespace App\Support;
 
 use Illuminate\Database\Eloquent\Builder;
@@ -8,7 +20,7 @@ class CatalogFilters
 {
     public const RULES = [
         'q' => ['sometimes', 'required', 'string', 'max:255'],
-        'page' => ['sometimes', 'integer', 'min:1', 'max:2147483647'],
+        'page' => ['sometimes', 'integer', 'min:1', 'max:1000'],
         'per_page' => ['sometimes', 'integer', 'between:1,100'],
     ];
 
