@@ -24,6 +24,7 @@ enum FinancialRecord: string
 
     public function query(): Builder|QueryBuilder
     {
+        // Select the administrative response fields without exposing provider payloads or Checkout URLs //
         return match ($this) {
             self::Payments => Payment::query()->select([
                 'id', 'order_id', 'status', 'provider', 'provider_payment_id', 'amount_minor', 'currency',

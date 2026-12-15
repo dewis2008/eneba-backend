@@ -53,6 +53,7 @@ class BuyerCart
 
     private function change(User $user, Closure $change): Cart
     {
+        // Serialize mutations through the buyer's cart and return its updated lines //
         return DB::transaction(function () use ($user, $change): Cart {
             // Serialize cart changes and checkout on the buyer row, even before a cart exists //
             User::lockForUpdate()->findOrFail($user->id);

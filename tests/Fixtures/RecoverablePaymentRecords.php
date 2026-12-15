@@ -13,6 +13,7 @@ trait RecoverablePaymentRecords
 
     private function reservedPayment(string $slug, int $hoursOld = 0): Payment
     {
+        // Build a pending attempt and key reservation with an adjustable submission age //
         $started = now()->subHours($hoursOld);
         $expires = $started->copy()->addMinutes(15);
         $seller = $this->createSeller($slug);
@@ -29,6 +30,7 @@ trait RecoverablePaymentRecords
 
     private function successEvent(Payment $payment, string $eventId, string $intentId): array
     {
+        // Match the local order and payment references and use a timestamp inside the reservation //
         return [
             'id' => $eventId, 'type' => 'payment_intent.succeeded', 'object' => 'event', 'livemode' => false,
             'created' => $payment->created_at->copy()->addSeconds(1)->timestamp,

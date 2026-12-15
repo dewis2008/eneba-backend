@@ -26,6 +26,7 @@ $request = Request::create("/api/sellers/{$seller}/transfers", 'POST', server: [
 ], content: '{"amount_minor":700,"currency":"EUR"}');
 
 $app->instance('request', $request);
+// Provide a transfer-capable account while the subprocess runs without Stripe //
 $app->instance(StripeConnectGateway::class, new class extends StripeConnectGateway
 {
     public function accountStatus(string $accountId): array
@@ -36,6 +37,7 @@ $app->instance(StripeConnectGateway::class, new class extends StripeConnectGatew
 Queue::fake([SubmitStripeTransfer::class]);
 Auth::guard('web')->setUser(User::findOrFail($owner));
 
+// Signal when the request reaches the seller lock used to protect its balance //
 DB::connection()->beforeExecuting(function (string $sql): void {
     if (str_contains($sql, 'from '.chr(96).'sellers'.chr(96)) && str_ends_with($sql, 'for update')) {
         fwrite(STDOUT, "seller-lock\n");

@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Persist webhook payloads for queue recovery and trace fulfilled orders to their confirming payment //
         Schema::table('payment_events', function (Blueprint $table) {
             $table->longText('payload')->nullable();
         });
@@ -19,6 +20,7 @@ return new class extends Migration
                 ->references(['id', 'order_id'])->on('payments');
         });
 
+        // Record every provider capture by its unique PaymentIntent, including captures held for reconciliation //
         Schema::create('stripe_payment_captures', function (Blueprint $table) {
             $table->id();
             $table->foreignId('payment_id');

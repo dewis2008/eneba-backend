@@ -27,9 +27,11 @@ $request = Request::create("/api/admin/orders/{$order}/refunds", 'POST', server:
 
 $app->instance('request', $request);
 config(['services.stripe.secret' => 'sk_test_fixture']);
+// Observe the refund reservation without submitting it to the provider //
 Queue::fake([SubmitStripeRefund::class]);
 Auth::guard('web')->setUser(User::findOrFail($admin));
 
+// Signal the parent test before this worker waits on the payment lock //
 DB::connection()->beforeExecuting(function (string $sql): void {
     if (str_contains($sql, 'from '.chr(96).'payments'.chr(96)) && str_ends_with($sql, 'for update')) {
         fwrite(STDOUT, "payment-lock\n");

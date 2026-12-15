@@ -1,26 +1,545 @@
 openapi: 3.1.0
 info:
-  title: Laravel API
+  title: 'Eneba Marketplace API'
   version: 0.1.0
+  description: |-
+    Digital product catalog, browser accounts, seller inventory, buyer checkout and key delivery, and Stripe financial operations.
+
+    Browser clients send Accept: application/json. Fetch GET /sanctum/csrf-cookie before signing in. Include credentials on cross-origin requests and send the URL-decoded XSRF-TOKEN cookie as X-XSRF-TOKEN on writes. Use the same hostname for the API and frontend locally. Sanctum uses the browser Origin or Referer to identify stateful first-party requests.
+
+    The checkout sequence is cart, quote, order, payment, and key reveal. A quote lasts ten minutes and pending orders reserve stock for 15 minutes. A verified Stripe event confirms fulfillment. Monetary values use integer minor units with a separate currency field.
+
+    See the [repository README](../README.md) for Sail setup, Stripe event subscriptions, workers, and scheduled recovery.
+servers:
+  - url: 'http://localhost:8000'
+    description: 'Laravel Sail development API'
+tags:
+  - name: System
+  - name: Accounts
+  - name: Catalog
+  - name: 'Cart and checkout'
+  - name: 'Order delivery'
+  - name: 'Seller offers and inventory'
+  - name: 'Seller profiles and orders'
+  - name: Payments
+  - name: 'Seller finance'
+  - name: 'Catalog administration'
+  - name: 'Financial administration'
+security:
+  - BrowserSession: []
 paths:
+  /:
+    get:
+      tags: [System]
+      operationId: redirectToFrontend
+      summary: 'Open the configured frontend.'
+      security: []
+      responses:
+        '302':
+          description: 'Redirect to FRONTEND_URL.'
+          headers:
+            Location:
+              description: 'The configured frontend URL.'
+              schema:
+                type: string
+                format: uri
   /up:
     get:
+      tags: [System]
       operationId: healthCheck
-      summary: Checks if Laravel works.
+      summary: 'Check application health.'
+      description: 'Send Accept: application/json for a JSON status. Browser requests receive an HTML status page.'
+      security: []
       responses:
         '200':
-          description: App started.
+          description: 'The application booted successfully.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: up
+              example:
+                status: up
+            text/html:
+              schema:
+                type: string
+        '500':
+          description: 'The health check failed with application debug mode disabled.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: down
+              example:
+                status: down
+            text/html:
+              schema:
+                type: string
+  /api/email/verification-notification:
+    post:
+      tags: [Accounts]
+      operationId: resendEmailVerification
+      summary: 'Request another verification email.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: 'The notification is queued for an unverified account. Verified accounts receive the same response.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/email/verify:
+    get:
+      tags: [Accounts]
+      operationId: showEmailVerificationNotice
+      summary: 'Read the email verification notice.'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: 'The email address is not verified.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  /api/forgot-password:
+    post:
+      tags: [Accounts]
+      operationId: requestPasswordReset
+      summary: 'Request a password reset email.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                  examples:
+                    - buyer@example.test
+            example:
+              email: buyer@example.test
+      responses:
+        '202':
+          description: 'The same response is returned for known and unknown accounts.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/login:
+    post:
+      tags: [Accounts]
+      operationId: login
+      summary: 'Start a browser session.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: buyer@example.test
+              password: example-password
+      responses:
+        '204':
+          description: 'Session started.'
+        '302':
+          description: 'An existing signed-in session is redirected.'
+          headers:
+            Location:
+              description: 'The application redirect for signed-in accounts.'
+              schema:
+                type: string
+                format: uri
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/logout:
+    post:
+      tags: [Accounts]
+      operationId: logout
+      summary: 'End the current browser session.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: 'The session is invalidated and the CSRF token rotates.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  /api/me:
+    get:
+      tags: [Accounts]
+      operationId: showAccount
+      summary: 'Read account details for the current browser session.'
+      responses:
+        '200':
+          description: 'Account details and role flags.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/register:
+    post:
+      tags: [Accounts]
+      operationId: register
+      summary: 'Create an account and start a browser session.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              email: buyer@example.test
+              password: example-password
+              name: 'Example Buyer'
+              password_confirmation: example-password
+      responses:
+        '201':
+          description: 'Session started and verification email queued.'
+        '302':
+          description: 'An existing signed-in session is redirected.'
+          headers:
+            Location:
+              description: 'The application redirect for signed-in accounts.'
+              schema:
+                type: string
+                format: uri
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/reset-password:
+    post:
+      tags: [Accounts]
+      operationId: resetPassword
+      summary: 'Set a new password with a valid reset token.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+            example:
+              email: buyer@example.test
+              password: example-password
+              token: token-from-reset-link
+              password_confirmation: example-password
+      responses:
+        '204':
+          description: 'Password reset.'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/user:
+    get:
+      tags: [Accounts]
+      operationId: showAuthenticatedUser
+      summary: 'Read the current Sanctum-authenticated user.'
+      responses:
+        '200':
+          description: 'The authenticated user.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedUser'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  '/email/verify/{id}/{hash}':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: hash
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-f0-9]{40}$'
+    get:
+      tags: [Accounts]
+      operationId: verifyEmail
+      summary: 'Verify the email address from a signed link.'
+      security: []
+      parameters:
+        - name: expires
+          in: query
+          required: true
+          description: 'Link expiration as a Unix timestamp.'
+          schema:
+            type: integer
+            minimum: 0
+        - name: signature
+          in: query
+          required: true
+          description: 'Use the signature from the original email link.'
+          schema:
+            type: string
+            pattern: '^[a-f0-9]{64}$'
+      responses:
+        '200':
+          description: 'The email is verified. Returned when the request expects JSON.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '302':
+          description: 'Browser redirect to the frontend verification page.'
+          headers:
+            Location:
+              description: 'The frontend email verification page.'
+              schema:
+                type: string
+                format: uri
+            Referrer-Policy:
+              schema:
+                type: string
+                enum: [no-referrer]
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /sanctum/csrf-cookie:
+    get:
+      tags: [Accounts]
+      operationId: getCsrfCookie
+      summary: 'Initialize a browser session and CSRF cookie.'
+      security: []
+      responses:
+        '204':
+          description: 'The browser receives session and XSRF-TOKEN cookies.'
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: 'Session cookie and XSRF-TOKEN cookie are emitted as separate Set-Cookie headers.'
+  /api/products:
+    get:
+      tags: [Catalog]
+      operationId: listCatalogProducts
+      summary: 'Browse active products.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: platform
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - name: region
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - name: edition
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        '200':
+          description: 'Paginated public product catalog.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/products/{slug}':
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          examples:
+            - space-game
+    get:
+      tags: [Catalog]
+      operationId: showCatalogProduct
+      summary: 'Find an active product by slug.'
+      security: []
+      responses:
+        '200':
+          description: 'The requested record.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  '/api/products/{slug}/offers':
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          examples:
+            - space-game
+    get:
+      tags: [Catalog]
+      operationId: listCatalogOffers
+      summary: 'Browse sellable offers for a product.'
+      description: 'Search matches seller names and slugs. Sellable offers require an active offer, seller, and product plus available stock.'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: seller
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 180
+            pattern: '^[a-z0-9_-]+$'
+        - name: currency
+          in: query
+          description: 'Required when either price bound is supplied.'
+          schema:
+            type: string
+            pattern: '^[A-Z]{3}$'
+            examples:
+              - EUR
+        - name: min_price_minor
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            format: int64
+        - name: max_price_minor
+          in: query
+          description: 'At least min_price_minor, when supplied.'
+          schema:
+            type: integer
+            minimum: 0
+            format: int64
+      responses:
+        '200':
+          description: 'Paginated offers ordered by currency, price, and ID.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicOffer'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /api/cart:
     get:
+      tags: ['Cart and checkout']
       operationId: showCart
-      summary: Read the verified buyer's cart.
+      summary: "Read the verified buyer's cart."
+      description: 'Requires a verified account.'
       responses:
         '200':
-          description: The cart and its items. The cart ID is null before an item is added.
+          description: 'The cart and its items. The cart ID is null before an item is added.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cart'
+              example:
+                data:
+                  id: null
+                  items: []
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/cart/items:
     post:
+      tags: ['Cart and checkout']
       operationId: putCartItem
-      summary: Set the quantity of a sellable offer in the buyer's cart.
+      summary: "Set the quantity of a sellable offer in the buyer's cart."
+      description: 'Requires a verified account.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
       requestBody:
         required: true
         content:
@@ -29,24 +548,62 @@ paths:
               type: object
               required: [offer_id, quantity]
               properties:
-                offer_id: { type: integer, minimum: 1 }
-                quantity: { type: integer, minimum: 1, maximum: 100 }
+                offer_id:
+                  type: integer
+                  minimum: 1
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+            example:
+              offer_id: 42
+              quantity: 1
       responses:
         '200':
-          description: The updated cart.
+          description: 'The updated cart.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: The offer is unavailable.
+          description: 'The offer is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
         '409':
-          description: The cart already has 50 distinct items.
-  /api/cart/items/{item}:
+          description: 'The cart already has 50 distinct items.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/cart/items/{item}':
     parameters:
       - name: item
         in: path
         required: true
-        schema: { type: integer }
+        schema:
+          type: integer
+          minimum: 1
     patch:
+      tags: ['Cart and checkout']
       operationId: updateCartItem
-      summary: Change the quantity of an item in the buyer's cart.
+      summary: "Change the quantity of an item in the buyer's cart."
+      description: 'Requires a verified account.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
       requestBody:
         required: true
         content:
@@ -55,49 +612,168 @@ paths:
               type: object
               required: [quantity]
               properties:
-                quantity: { type: integer, minimum: 1, maximum: 100 }
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+            example:
+              quantity: 2
       responses:
         '200':
-          description: The updated cart.
+          description: 'The updated cart.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: The item does not exist in the buyer's cart.
+          description: "The item does not exist in the buyer's cart."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     delete:
+      tags: ['Cart and checkout']
       operationId: removeCartItem
-      summary: Remove an item from the buyer's cart.
+      summary: "Remove an item from the buyer's cart."
+      description: 'Requires a verified account.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
       responses:
         '204':
-          description: Item removed.
+          description: 'Item removed.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: The item does not exist in the buyer's cart.
+          description: "The item does not exist in the buyer's cart."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  '/api/carts/{cart}':
+    parameters:
+      - name: cart
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Cart and checkout']
+      operationId: showCartRecord
+      summary: 'Read a cart record as its buyer or an administrator.'
+      description: 'Requires a verified account.'
+      responses:
+        '200':
+          description: 'The requested record.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/checkout/quote:
     post:
+      tags: ['Cart and checkout']
       operationId: quoteCheckout
-      summary: Quote the verified buyer's entire cart for ten minutes.
+      summary: "Quote the verified buyer's entire cart for ten minutes."
+      description: 'Requires a verified account.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
       responses:
         '200':
-          description: Cart line prices and available stock, order currency and total in minor units, expiry, and an opaque quote token.
+          description: 'Cart line prices and available stock, order currency and total in minor units, expiry, and an opaque quote token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CheckoutQuote'
+              example:
+                data:
+                  currency: EUR
+                  total_minor: 1999
+                  expires_at: '2026-01-01T10:10:00Z'
+                  quote_token: opaque-quote-token
+                  items:
+                    - cart_item_id: 13
+                      offer_id: 42
+                      quantity: 1
+                      unit_price_minor: 1999
+                      available_stock: 4
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
-          description: The cart is empty, mixes currencies, or contains an unavailable item or insufficient stock.
+          description: 'The cart is empty, mixes currencies, or contains an unavailable item or insufficient stock.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
   /api/orders:
     get:
+      tags: ['Cart and checkout']
       operationId: listBuyerOrders
-      summary: List the verified buyer's orders.
+      summary: "List the verified buyer's orders."
+      description: 'Requires a verified account.'
       parameters:
-        - name: per_page
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
       responses:
         '200':
-          description: Paginated orders with seller groups and item snapshots. Fulfilled items include key IDs and reveal timestamps.
+          description: 'Paginated orders with seller groups and item snapshots. Fulfilled items include key IDs and reveal timestamps.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BuyerOrder'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     post:
+      tags: ['Cart and checkout']
       operationId: createOrder
-      summary: Reserve stock and place a pending order for the verified buyer.
+      summary: 'Reserve stock and place a pending order for the verified buyer.'
+      description: 'Requires a verified account.'
       parameters:
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema: { type: string, minLength: 1, maxLength: 128 }
-          description: A buyer-scoped key. Repeat the same quote token and header to retrieve the same order.
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Csrf'
       requestBody:
         required: true
         content:
@@ -106,300 +782,102 @@ paths:
               type: object
               required: [quote_token]
               properties:
-                quote_token: { type: string }
+                quote_token:
+                  type: string
+                  minLength: 1
+                  maxLength: 65536
+            example:
+              quote_token: opaque-quote-token
       responses:
         '201':
-          description: The order, seller groups, line snapshots, and reservation deadline. Reservations expire after 15 minutes.
+          description: 'The order, seller groups, line snapshots, and reservation deadline. Reservations expire after 15 minutes.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/BuyerOrder'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
-          description: The cart, price, or stock changed, the quote expired, or the idempotency key was used for a different quote.
+          description: 'The cart, price, or stock changed, the quote expired, or the idempotency key was used for a different quote.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
         '422':
-          description: The header or quote token is missing or invalid.
-  /api/orders/{order}/payments:
-    post:
-      operationId: startStripeCheckout
-      summary: Queue a Stripe Checkout Session for the buyer's pending order.
-      parameters:
-        - name: order
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '202':
-          description: The payment attempt was accepted. Poll its status to obtain the Checkout URL.
-        '404':
-          description: Order is unavailable to this buyer.
-        '409':
-          description: The order no longer accepts payment or its total is outside Stripe's payment range.
-  /api/orders/{order}/payments/{payment}:
-    get:
-      operationId: showStripePayment
-      summary: Read the status of the buyer's payment attempt.
-      parameters:
-        - name: order
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: payment
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200':
-          description: Payment status and, while ready and the order accepts payment, a Checkout URL.
-        '404':
-          description: The payment is unavailable under this buyer's order.
-  /api/webhooks/stripe:
-    post:
-      operationId: receiveStripeWebhook
-      summary: Verify and persist Stripe payment, refund, and dispute events for queued processing.
-      parameters:
-        - name: Stripe-Signature
-          in: header
-          required: true
-          schema: { type: string }
-      responses:
-        '204':
-          description: The signed event was recorded or had already been received.
-        '400':
-          description: The signature, event format, or Stripe mode was invalid.
-
-  /api/admin/financial/{record}:
+          description: 'The header or quote token is missing or invalid.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  '/api/orders/{order}':
     parameters:
-      - name: record
+      - name: order
         in: path
         required: true
-        schema: { type: string, enum: [payments, events, captures, refunds, disputes, transfers, audits] }
+        schema:
+          type: integer
+          minimum: 1
     get:
-      operationId: listFinancialRecords
-      summary: List financial records or audit entries as a verified administrator.
-      parameters:
-        - name: per_page
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-        - name: payment_id
-          in: query
-          description: Limit events, captures, refunds, or disputes to this payment.
-          schema: { type: integer, minimum: 1 }
+      tags: ['Order delivery']
+      operationId: showOrderRecord
+      summary: 'Read an order record as its buyer or an administrator.'
+      description: 'Requires a verified account.'
       responses:
         '200':
-          description: Paginated records, newest first. Stored webhook bodies and checkout URLs are excluded.
+          description: 'The requested record.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
         '403':
-          description: A verified administrator is required.
-  /api/admin/financial/{record}/{id}:
-    parameters:
-      - name: record
-        in: path
-        required: true
-        schema: { type: string, enum: [payments, events, captures, refunds, disputes, transfers, audits] }
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      operationId: showFinancialRecord
-      summary: Inspect a financial record as a verified administrator.
-      responses:
-        '200':
-          description: The record with local links and provider references. Checkout attempts, refunds, and transfers also report the last recovery check and its outcome.
-        '403':
-          description: A verified administrator is required.
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: The record does not exist.
-  /api/admin/financial/payments/{payment}/ledger:
+          $ref: '#/components/responses/NotFound'
+  '/api/orders/{order}/items/{item}/keys/{key}/reveal':
     parameters:
-      - name: payment
+      - name: order
         in: path
         required: true
-        schema: { type: integer }
-    get:
-      operationId: tracePaymentLedger
-      summary: Trace a confirmed payment to the seller ledger entries for its order.
-      parameters:
-        - name: per_page
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-      responses:
-        '200':
-          description: Paginated sale and adjustment entries linked to seller orders paid by this payment.
-        '403':
-          description: A verified administrator is required.
-        '404':
-          description: The payment does not exist.
-  /api/admin/financial/events/{event}/replay:
-    parameters:
-      - name: event
+        schema:
+          type: integer
+          minimum: 1
+      - name: item
         in: path
         required: true
-        schema: { type: integer }
+        schema:
+          type: integer
+          minimum: 1
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
     post:
-      operationId: replayFinancialEvent
-      summary: Audit and enqueue the stored Stripe event for replay.
-      responses:
-        '202':
-          description: The event was queued. An already processed event has no further financial effect.
-        '403':
-          description: A verified administrator is required.
-        '404':
-          description: The event does not exist.
-        '409':
-          description: The event has no replayable Stripe payload.
-
-  /api/sellers/{seller}/connect:
-    parameters:
-      - name: seller
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      operationId: showSellerConnect
-      summary: Read the verified owner's Stripe Connect account status.
-      responses:
-        '200':
-          description: The data object contains account_id, details_submitted, transfers_enabled, and payouts_enabled. The account ID is null before signup.
-        '404':
-          description: The seller is unavailable to this account.
-        '502':
-          description: Stripe account status is unavailable.
-        '503':
-          description: Stripe Connect test mode is unavailable.
-  /api/sellers/{seller}/connect/onboarding:
-    parameters:
-      - name: seller
-        in: path
-        required: true
-        schema: { type: integer }
-    post:
-      operationId: onboardSellerConnect
-      summary: Create or reuse a test-mode Express account and return a single-use onboarding link.
-      responses:
-        '200':
-          description: The data object contains account_id, url, and expires_at (Unix seconds). Clients can request a fresh link when redirected with onboarding=refresh.
-        '404':
-          description: The seller is unavailable to this account.
-        '409':
-          description: The existing payout provider or an unresolved account setup prevents onboarding.
-        '502':
-          description: Stripe onboarding is unavailable.
-        '503':
-          description: Stripe Connect test mode is unavailable.
-
-  /api/sellers/{seller}/balance:
-    parameters:
-      - name: seller
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      operationId: showSellerBalance
-      summary: Read the verified owner's available ledger balances by currency.
-      responses:
-        '200':
-          description: The data object contains balances (currency and available_minor) and transfers_paused. Pending transfers already reduce the available balance.
-        '404':
-          description: The seller is unavailable to this account.
-  /api/sellers/{seller}/transfers:
-    parameters:
-      - name: seller
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      operationId: listSellerTransfers
-      summary: List the verified owner's Stripe Transfers, newest first.
-      parameters:
-        - name: per_page
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-      responses:
-        '200':
-          description: Paginated transfer records with status, amount, currency, and Stripe transfer ID when available.
-        '404':
-          description: The seller is unavailable to this account.
-    post:
-      operationId: requestSellerTransfer
-      summary: Debit the seller's available balance and queue a Stripe test-mode Transfer.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [amount_minor, currency]
-              properties:
-                amount_minor: { type: integer, minimum: 1, maximum: 99999999 }
-                currency: { type: string, pattern: '^[A-Za-z]{3}$', example: EUR }
-      responses:
-        '202':
-          description: The transfer was requested. The data object is the pending transfer record.
-        '404':
-          description: The seller is unavailable to this account.
-        '409':
-          description: The balance is insufficient, onboarding is incomplete, or transfers are paused.
-        '422':
-          description: The amount or currency format is invalid.
-        '502':
-          description: Stripe account status is unavailable.
-        '503':
-          description: Stripe Connect test mode is unavailable.
-  /api/sellers/{seller}/transfers/{transfer}:
-    parameters:
-      - name: seller
-        in: path
-        required: true
-        schema: { type: integer }
-      - name: transfer
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      operationId: showSellerTransfer
-      summary: Read a Stripe Transfer scoped to the verified owner and seller.
-      responses:
-        '200':
-          description: The data object contains id, status (pending, sent, failed, or reversed), amount_minor, currency, stripe_transfer_id, created_at, and requires_reconciliation.
-        '404':
-          description: The seller or transfer is unavailable to this account.
-
-  /api/sellers/{seller}/orders:
-    get:
-      operationId: listSellerOrders
-      summary: List order groups owned by the verified seller.
-      parameters:
-        - name: seller
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: per_page
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100 }
-      responses:
-        '200':
-          description: Paginated order groups with that seller's items and saved proceeds.
-        '404':
-          description: The seller is unavailable to this account.
-  /api/orders/{order}/items/{item}/keys/{key}/reveal:
-    post:
+      tags: ['Order delivery']
       operationId: revealOrderKey
-      summary: Reveal a sold key from a fulfilled order owned by the buyer.
+      summary: 'Reveal a sold key from a fulfilled order owned by the buyer.'
+      description: 'Requires the verified buyer who owns the order.'
       parameters:
-        - name: order
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: item
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: key
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/Csrf'
       responses:
         '200':
-          description: The decrypted key and the timestamp of its first reveal.
+          description: 'The decrypted key and the timestamp of its first reveal.'
           headers:
             Cache-Control:
-              schema: { type: string, example: 'no-store, private' }
+              schema:
+                type: string
+                example: 'no-store, private'
           content:
             application/json:
               schema:
@@ -410,25 +888,1507 @@ paths:
                     type: object
                     required: [key, revealed_at]
                     properties:
-                      key: { type: string }
-                      revealed_at: { type: string, format: date-time }
+                      key:
+                        type: string
+                      revealed_at:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: The buyer does not own the order, the item does not belong to it, or the key does not belong to the item.
+          description: 'The buyer does not own the order, the item does not belong to it, or the key does not belong to the item.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
         '409':
-          description: The key is unavailable for reveal until the order is fulfilled and the key is sold.
-  /api/admin/orders/{order}/refunds:
-    post:
-      operationId: createOrderRefund
-      summary: Queue a full or partial line refund on a fulfilled order.
+          description: 'The key is unavailable for reveal until the order is fulfilled and the key is sold.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  '/api/offers/{offer}':
+    parameters:
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller offers and inventory']
+      operationId: showOffer
+      summary: 'Read an offer as its seller owner or an administrator.'
+      description: 'Requires a verified account.'
+      responses:
+        '200':
+          description: 'The requested record.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: ['Seller offers and inventory']
+      operationId: updateSellerOffer
+      summary: 'Change an offer price, currency, or status.'
+      description: 'Requires the verified seller owner.'
       parameters:
-        - name: order
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: Idempotency-Key
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOfferRequest'
+            example:
+              price_minor: 1899
+      responses:
+        '200':
+          description: 'The updated offer.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Offer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Archived offers cannot be updated.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: ['Seller offers and inventory']
+      operationId: archiveSellerOffer
+      summary: 'Archive an offer.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: 'The offer is archived.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  '/api/offers/{offer}/keys':
+    parameters:
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller offers and inventory']
+      operationId: listOfferKeys
+      summary: 'List key metadata and offer stock totals.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: 'Paginated key IDs and status plus stock for the whole offer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductKeyPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: ['Seller offers and inventory']
+      operationId: addOfferKey
+      summary: 'Add one key to an offer.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  writeOnly: true
+                  description: 'A key of up to 255 bytes without control characters.'
+            example:
+              key: EXAMPLE-TEST-KEY
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  writeOnly: true
+                  description: 'A key of up to 255 bytes without control characters.'
+            example:
+              key: EXAMPLE-TEST-KEY
+      responses:
+        '201':
+          description: 'The created key metadata.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ProductKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'The offer is archived or the key is already in inventory on this platform.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: 'Inventory writes are unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/offers/{offer}/keys/import':
+    parameters:
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      tags: ['Seller offers and inventory']
+      operationId: importOfferKeys
+      summary: 'Import a one-column CSV of product keys.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 'CSV with a single key header, one key per data line, at most 1,000 data lines, and at most 1 MiB.'
+      responses:
+        '200':
+          description: 'Import count and rejected rows. The CSV header is row 1.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeyImportResult'
+              example:
+                imported: 1
+                rejected:
+                  - row: 3
+                    reason: duplicate
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'The offer is archived.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: 'Inventory writes are unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/offers/{offer}/keys/{key}':
+    parameters:
+      - name: offer
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    delete:
+      tags: ['Seller offers and inventory']
+      operationId: deactivateOfferKey
+      summary: 'Deactivate an available, unassigned key.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: 'The key is inactive.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'The key is assigned or unavailable for deactivation.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  '/api/sellers/{seller}/offers':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller offers and inventory']
+      operationId: listSellerOffers
+      summary: 'List offers belonging to the seller.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: product_id
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, active, paused, archived]
+      responses:
+        '200':
+          description: 'Paginated seller offers.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Offer'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: ['Seller offers and inventory']
+      operationId: createSellerOffer
+      summary: 'Create an offer for a product.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOfferRequest'
+            example:
+              product_id: 21
+              price_minor: 1999
+              currency: EUR
+              status: active
+      responses:
+        '201':
+          description: 'The created offer.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Offer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/seller-orders/{sellerOrder}':
+    parameters:
+      - name: sellerOrder
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller profiles and orders']
+      operationId: showSellerOrderRecord
+      summary: 'Read a seller order as its owner or an administrator.'
+      description: 'Requires a verified account.'
+      responses:
+        '200':
+          description: 'The requested record.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerOrderRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  '/api/sellers/{seller}':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller profiles and orders']
+      operationId: showSeller
+      summary: 'Read the seller record as its owner or an administrator.'
+      description: 'Requires a verified account.'
+      responses:
+        '200':
+          description: 'The seller record includes a transfers_paused flag for active reconciliation holds.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/sellers/{seller}/orders':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller profiles and orders']
+      operationId: listSellerOrders
+      summary: 'List order groups owned by the verified seller.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: "Paginated order groups with that seller's items and saved proceeds."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SellerOrder'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/orders/{order}/payments':
+    parameters:
+      - name: order
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      tags: [Payments]
+      operationId: startStripeCheckout
+      summary: "Queue a Stripe Checkout Session for the buyer's pending order."
+      description: 'Requires the verified buyer who owns the order.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '202':
+          description: 'The payment attempt was accepted. Poll its status to obtain the Checkout URL.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Payment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'Order is unavailable to this buyer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '409':
+          description: "The order no longer accepts payment or its total is outside Stripe's payment range."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '503':
+          description: 'Stripe Checkout is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/orders/{order}/payments/{payment}':
+    parameters:
+      - name: order
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: payment
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: [Payments]
+      operationId: showStripePayment
+      summary: "Read the status of the buyer's payment attempt."
+      description: 'Requires the verified buyer who owns the order.'
+      responses:
+        '200':
+          description: 'Payment status and, while ready and the order accepts payment, a Checkout URL.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Payment'
+              example:
+                data:
+                  id: 72
+                  order_id: 31
+                  provider: stripe
+                  amount_minor: 1999
+                  currency: EUR
+                  status: ready
+                  checkout_url: 'https://checkout.stripe.com/example'
+                  paid_at: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: "The payment is unavailable under this buyer's order."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  /api/webhooks/stripe:
+    post:
+      tags: [Payments]
+      operationId: receiveStripeWebhook
+      summary: 'Receive a signed Stripe platform event.'
+      description: 'Send the original JSON body and Stripe-Signature header. The event mode must match the configured Stripe platform. Accepted events are processed asynchronously.'
+      security: []
+      parameters:
+        - name: Stripe-Signature
           in: header
           required: true
-          schema: { type: string, minLength: 1, maxLength: 128 }
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, object, type, livemode]
+              properties:
+                id:
+                  type: string
+                  pattern: ^evt_
+                object:
+                  type: string
+                  enum: [event]
+                type:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                livemode:
+                  type: boolean
+                data:
+                  type: object
+                  required: [object]
+                  properties:
+                    object:
+                      type: object
+                      additionalProperties: true
+      responses:
+        '204':
+          description: 'The signed event was recorded or had already been received.'
+        '400':
+          description: 'The signature, event format, or Stripe mode was invalid.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '413':
+          description: 'The event is larger than 1 MiB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '503':
+          description: 'Stripe webhooks are unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/sellers/{seller}/balance':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller finance']
+      operationId: showSellerBalance
+      summary: "Read the verified owner's available ledger balances by currency."
+      description: 'Requires the verified seller owner.'
+      responses:
+        '200':
+          description: 'The data object contains balances (currency and available_minor) and transfers_paused. Pending transfers already reduce the available balance.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SellerBalance'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/sellers/{seller}/connect':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller finance']
+      operationId: showSellerConnect
+      summary: "Read the verified owner's Stripe Connect account status."
+      description: 'Requires the verified seller owner.'
+      responses:
+        '200':
+          description: 'The data object contains account_id, details_submitted, transfers_enabled, and payouts_enabled. The account ID is null before signup.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConnectStatus'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '502':
+          description: 'Stripe account status is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '503':
+          description: 'Stripe Connect test mode is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/sellers/{seller}/connect/onboarding':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      tags: ['Seller finance']
+      operationId: onboardSellerConnect
+      summary: 'Create or reuse a test-mode Express account and return a single-use onboarding link.'
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '200':
+          description: 'The data object contains account_id, url, and expires_at (Unix seconds). Clients can request a fresh link when redirected with onboarding=refresh.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConnectOnboarding'
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '409':
+          description: 'The existing payout provider or an unresolved account setup prevents onboarding.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '502':
+          description: 'Stripe onboarding is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '503':
+          description: 'Stripe Connect test mode is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/sellers/{seller}/transfers':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller finance']
+      operationId: listSellerTransfers
+      summary: "List the verified owner's Stripe Transfers, newest first."
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: 'Paginated transfer records with status, amount, currency, and Stripe transfer ID when available.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SellerTransfer'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: ['Seller finance']
+      operationId: requestSellerTransfer
+      summary: "Debit the seller's available balance and queue a Stripe test-mode Transfer."
+      description: 'Requires the verified seller owner.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_minor, currency]
+              properties:
+                amount_minor:
+                  type: integer
+                  minimum: 1
+                  maximum: 99999999
+                currency:
+                  type: string
+                  pattern: '^[A-Za-z]{3}$'
+                  example: EUR
+            example:
+              amount_minor: 1200
+              currency: EUR
+      responses:
+        '202':
+          description: 'The transfer was requested. The data object is the pending transfer record.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SellerTransfer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '409':
+          description: 'The balance is insufficient, onboarding is incomplete, or transfers are paused.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          description: 'The amount or currency format is invalid.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '502':
+          description: 'Stripe account status is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '503':
+          description: 'Stripe Connect test mode is unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/sellers/{seller}/transfers/{transfer}':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: transfer
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Seller finance']
+      operationId: showSellerTransfer
+      summary: 'Read a Stripe Transfer scoped to the verified owner and seller.'
+      description: 'Requires the verified seller owner.'
+      responses:
+        '200':
+          description: 'The data object contains id, status (pending, sent, failed, or reversed), amount_minor, currency, stripe_transfer_id, created_at, and requires_reconciliation.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SellerTransfer'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 'The seller or transfer is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  /api/admin/products:
+    get:
+      tags: ['Catalog administration']
+      operationId: listAdminProducts
+      summary: 'List products for catalog administration.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, archived]
+      responses:
+        '200':
+          description: 'Paginated catalog records.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: ['Catalog administration']
+      operationId: createAdminProduct
+      summary: 'Create a product.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+            example:
+              name: 'Space Game'
+              slug: space-game
+              platform: Steam
+              region: Global
+              edition: Standard
+              is_active: true
+      responses:
+        '201':
+          description: 'The created product.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/admin/products/{product}':
+    parameters:
+      - name: product
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Catalog administration']
+      operationId: showAdminProduct
+      summary: 'Read a product as an administrator.'
+      description: 'Requires a verified administrator.'
+      responses:
+        '200':
+          description: 'The requested record.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: ['Catalog administration']
+      operationId: updateAdminProduct
+      summary: 'Update a product.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+            example:
+              is_active: false
+      responses:
+        '200':
+          description: 'The updated product.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'The platform cannot change after keys have been added.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: ['Catalog administration']
+      operationId: archiveAdminProduct
+      summary: 'Deactivate a product.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: 'The product is deactivated.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  /api/admin/sellers:
+    get:
+      tags: ['Catalog administration']
+      operationId: listAdminSellers
+      summary: 'List sellers for catalog administration.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, active, suspended, archived]
+      responses:
+        '200':
+          description: 'Paginated catalog records.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Seller'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: ['Catalog administration']
+      operationId: createAdminSeller
+      summary: 'Create a seller.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSellerRequest'
+            example:
+              owner_user_id: 17
+              display_name: 'Example Games'
+              slug: example-games
+              status: active
+      responses:
+        '201':
+          description: 'The created seller.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Seller'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/admin/sellers/{seller}':
+    parameters:
+      - name: seller
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Catalog administration']
+      operationId: showAdminSeller
+      summary: 'Read a seller as an administrator.'
+      description: 'Requires a verified administrator.'
+      responses:
+        '200':
+          description: 'The requested record.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Seller'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: ['Catalog administration']
+      operationId: updateAdminSeller
+      summary: 'Update a seller.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSellerRequest'
+            example:
+              display_name: 'Example Games EU'
+      responses:
+        '200':
+          description: 'The updated seller.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Seller'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: ['Catalog administration']
+      operationId: archiveAdminSeller
+      summary: 'Archive a seller.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: 'The seller is archived.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  '/api/admin/financial/events/{event}/replay':
+    parameters:
+      - name: event
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      tags: ['Financial administration']
+      operationId: replayFinancialEvent
+      summary: 'Audit and enqueue the stored Stripe event for replay.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '202':
+          description: 'The event was queued. An already processed event has no further financial effect.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [event_id]
+                    properties:
+                      event_id:
+                        type: integer
+                        minimum: 1
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: 'A verified administrator is required.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '404':
+          description: 'The event does not exist.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '409':
+          description: 'The event has no replayable Stripe payload.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+  '/api/admin/financial/payments/{payment}/ledger':
+    parameters:
+      - name: payment
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Financial administration']
+      operationId: tracePaymentLedger
+      summary: 'Trace a confirmed payment to the seller ledger entries for its order.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: 'Paginated sale and adjustment entries linked to seller orders paid by this payment.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LedgerEntry'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: 'A verified administrator is required.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '404':
+          description: 'The payment does not exist.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/admin/financial/{record}':
+    parameters:
+      - name: record
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [payments, events, captures, refunds, disputes, transfers, audits]
+    get:
+      tags: ['Financial administration']
+      operationId: listFinancialRecords
+      summary: 'List financial records or audit entries as a verified administrator.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - name: payment_id
+          in: query
+          description: 'Limit events, captures, refunds, or disputes to this payment.'
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: 'Paginated records, newest first. Stored webhook bodies and checkout URLs are excluded.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FinancialRecord'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: 'A verified administrator is required.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  '/api/admin/financial/{record}/{id}':
+    parameters:
+      - name: record
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [payments, events, captures, refunds, disputes, transfers, audits]
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags: ['Financial administration']
+      operationId: showFinancialRecord
+      summary: 'Inspect a financial record as a verified administrator.'
+      description: 'Requires a verified administrator.'
+      responses:
+        '200':
+          description: 'The record with local links and provider references. Checkout attempts, refunds, and transfers also report the last recovery check and its outcome.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FinancialRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: 'A verified administrator is required.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '404':
+          description: 'The record does not exist.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/admin/orders/{order}/refunds':
+    parameters:
+      - name: order
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      tags: ['Financial administration']
+      operationId: createOrderRefund
+      summary: 'Queue a full or partial line refund on a fulfilled order.'
+      description: 'Requires a verified administrator.'
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Csrf'
       requestBody:
         required: true
         content:
@@ -437,7 +2397,9 @@ paths:
               type: object
               required: [items]
               properties:
-                reason: { type: string, maxLength: 255 }
+                reason:
+                  type: [string, 'null']
+                  maxLength: 255
                 items:
                   type: array
                   minItems: 1
@@ -446,49 +2408,1577 @@ paths:
                     type: object
                     required: [order_item_id]
                     properties:
-                      order_item_id: { type: integer, minimum: 1 }
+                      order_item_id:
+                        type: integer
+                        minimum: 1
                       amount_minor:
                         type: integer
                         minimum: 1
                         maximum: 99999999
-                        description: Omit to refund the remaining buyer amount on the line.
+                        description: 'Omit to refund the remaining buyer amount on the line.'
+                    additionalProperties: false
+            example:
+              items:
+                - order_item_id: 42
+                  amount_minor: 500
+                - order_item_id: 43
       responses:
         '202':
-          description: The refund is queued and its amount is held against the captured payment.
+          description: 'The refund is queued and its amount is held against the captured payment.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Refund'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: The order is unavailable to this account.
+          description: 'The order is unavailable to this account.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
         '409':
-          description: The payment or line has insufficient refundable balance, or the idempotency key was reused.
-  /api/admin/orders/{order}/refunds/{refund}:
+          description: 'The payment or line has insufficient refundable balance, or the idempotency key was reused.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '419':
+          $ref: '#/components/responses/CsrfMismatch'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          description: 'Stripe refunds are unavailable.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+  '/api/admin/orders/{order}/refunds/{refund}':
+    parameters:
+      - name: order
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: refund
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
     get:
+      tags: ['Financial administration']
       operationId: showOrderRefund
-      summary: Read the status and allocation of an order refund.
-      parameters:
-        - name: order
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: refund
-          in: path
-          required: true
-          schema: { type: integer }
+      summary: 'Read the status and allocation of an order refund.'
+      description: 'Requires a verified administrator.'
       responses:
         '200':
-          description: Refund status and line allocations.
+          description: 'Refund status and line allocations.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Refund'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: The refund is unavailable under this order.
-
-  /api/sellers/{seller}:
-    get:
-      operationId: showSeller
-      summary: Read the seller record as its owner or an administrator.
-      parameters:
-        - name: seller
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200':
-          description: The seller record includes a transfers_paused flag for active reconciliation holds.
-        '404':
-          description: The seller is unavailable to this account.
+          description: 'The refund is unavailable under this order.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+components:
+  securitySchemes:
+    BrowserSession:
+      type: apiKey
+      in: cookie
+      name: laravel-session
+      description: 'Laravel session cookie. Its name defaults to laravel-session and is configurable with SESSION_COOKIE.'
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        default: 1
+    PerPage:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Search:
+      name: q
+      in: query
+      description: 'Literal text search.'
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    Csrf:
+      name: X-XSRF-TOKEN
+      in: header
+      description: 'URL-decoded XSRF-TOKEN cookie value. Send on first-party browser writes.'
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 'Reuse the key and request data when retrying the same operation. Use a fresh key for a new operation.'
+      schema:
+        type: string
+        pattern: '^[!-~]{1,128}$'
+        examples:
+          - example-request-01
+  responses:
+    Unauthenticated:
+      description: 'A valid session is required.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    Forbidden:
+      description: 'The account lacks the required permission or email verification.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    NotFound:
+      description: 'The requested resource is unavailable.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    CsrfMismatch:
+      description: 'The CSRF token is missing or invalid. Reload the CSRF cookie and retry with its decoded token.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+    ValidationFailed:
+      description: 'The supplied request data is invalid.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+    TooManyRequests:
+      description: 'The rate limit was exceeded. Retry after the indicated delay.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'
+      headers:
+        Retry-After:
+          description: 'Seconds until another request is allowed.'
+          schema:
+            type: integer
+            minimum: 0
+  schemas:
+    Message:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    ValidationError:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+      description: 'Field validation errors are keyed by field name when provided. Some domain validation failures return only a message.'
+    PaginationLinks:
+      type: object
+      required: [first, last, prev, next]
+      properties:
+        first:
+          type: string
+          format: uri
+        last:
+          type: string
+          format: uri
+        prev:
+          type: [string, 'null']
+          format: uri
+        next:
+          type: [string, 'null']
+          format: uri
+    PaginationMeta:
+      type: object
+      required: [current_page, from, last_page, path, per_page, to, total, links]
+      properties:
+        current_page:
+          type: integer
+          minimum: 1
+        from:
+          type: [integer, 'null']
+          minimum: 1
+        last_page:
+          type: integer
+          minimum: 1
+        path:
+          type: string
+          format: uri
+        per_page:
+          type: integer
+          minimum: 1
+        to:
+          type: [integer, 'null']
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        links:
+          type: array
+          items:
+            type: object
+            required: [url, label, active]
+            properties:
+              url:
+                type: [string, 'null']
+                format: uri
+              label:
+                type: string
+              page:
+                type: [integer, 'null']
+                minimum: 1
+              active:
+                type: boolean
+    Account:
+      type: object
+      required: [id, name, email, email_verified_at, is_admin, is_seller]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          examples:
+            - buyer@example.test
+        email_verified_at:
+          type: [string, 'null']
+          format: date-time
+        is_admin:
+          type: boolean
+        is_seller:
+          type: boolean
+    AuthenticatedUser:
+      type: object
+      required: [id, name, email, email_verified_at, is_admin, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          examples:
+            - buyer@example.test
+        email_verified_at:
+          type: [string, 'null']
+          format: date-time
+        is_admin:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    RegisterRequest:
+      type: object
+      required: [name, email, password, password_confirmation]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          examples:
+            - buyer@example.test
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: 'At least 8 characters and at most 72 bytes. Null bytes are prohibited.'
+        password_confirmation:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: 'At least 8 characters and at most 72 bytes. Null bytes are prohibited.'
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          examples:
+            - buyer@example.test
+        password:
+          type: string
+          format: password
+          minLength: 1
+    ResetPasswordRequest:
+      type: object
+      required: [email, token, password, password_confirmation]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          examples:
+            - buyer@example.test
+        token:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: 'At least 8 characters and at most 72 bytes. Null bytes are prohibited.'
+        password_confirmation:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: 'At least 8 characters and at most 72 bytes. Null bytes are prohibited.'
+    Product:
+      type: object
+      required: [id, name, slug, description, platform, region, edition, image_url, is_active]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^[a-z0-9_-]+$'
+        description:
+          type: [string, 'null']
+          maxLength: 16000
+        platform:
+          type: string
+          minLength: 1
+          maxLength: 50
+        region:
+          type: string
+          minLength: 1
+          maxLength: 50
+        edition:
+          type: string
+          minLength: 1
+          maxLength: 100
+        image_url:
+          type: [string, 'null']
+          format: uri
+          maxLength: 2048
+          pattern: '^https?://'
+        is_active:
+          type: boolean
+    CreateProductRequest:
+      type: object
+      required: [name, slug, platform, region, edition]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^[a-z0-9_-]+$'
+        description:
+          type: [string, 'null']
+          maxLength: 16000
+        platform:
+          type: string
+          minLength: 1
+          maxLength: 50
+        region:
+          type: string
+          minLength: 1
+          maxLength: 50
+        edition:
+          type: string
+          minLength: 1
+          maxLength: 100
+        image_url:
+          type: [string, 'null']
+          format: uri
+          maxLength: 2048
+          pattern: '^https?://'
+        is_active:
+          type: boolean
+    UpdateProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^[a-z0-9_-]+$'
+        description:
+          type: [string, 'null']
+          maxLength: 16000
+        platform:
+          type: string
+          minLength: 1
+          maxLength: 50
+        region:
+          type: string
+          minLength: 1
+          maxLength: 50
+        edition:
+          type: string
+          minLength: 1
+          maxLength: 100
+        image_url:
+          type: [string, 'null']
+          format: uri
+          maxLength: 2048
+          pattern: '^https?://'
+        is_active:
+          type: boolean
+    PublicOffer:
+      type: object
+      required: [id, price_minor, currency, seller]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        price_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        seller:
+          type: object
+          required: [id, display_name, slug]
+          properties:
+            id:
+              type: integer
+              minimum: 1
+            display_name:
+              type: string
+              minLength: 1
+              maxLength: 150
+            slug:
+              type: string
+              minLength: 1
+              maxLength: 180
+              pattern: '^[a-z0-9_-]+$'
+    Offer:
+      type: object
+      required: [id, seller_id, product_id, price_minor, currency, status]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        seller_id:
+          type: integer
+          minimum: 1
+        product_id:
+          type: integer
+          minimum: 1
+        price_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        status:
+          type: string
+          enum: [draft, active, paused, archived]
+    CreateOfferRequest:
+      type: object
+      required: [product_id, price_minor]
+      properties:
+        product_id:
+          type: integer
+          minimum: 1
+        price_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+          default: EUR
+        status:
+          type: string
+          enum: [draft, active, paused]
+          default: draft
+    UpdateOfferRequest:
+      type: object
+      properties:
+        price_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+          default: EUR
+        status:
+          type: string
+          enum: [draft, active, paused]
+          default: draft
+    Seller:
+      type: object
+      required: [id, display_name, slug, owner_user_id, status]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 180
+          pattern: '^[a-z0-9_-]+$'
+        owner_user_id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [pending, active, suspended, archived]
+    CreateSellerRequest:
+      type: object
+      required: [owner_user_id, display_name, slug]
+      properties:
+        owner_user_id:
+          type: integer
+          minimum: 1
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 180
+          pattern: '^[a-z0-9_-]+$'
+        status:
+          type: string
+          enum: [pending, active, suspended]
+    UpdateSellerRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 180
+          pattern: '^[a-z0-9_-]+$'
+        status:
+          type: string
+          enum: [pending, active, suspended]
+    ProductKey:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [available, reserved, sold, inactive]
+    KeyImportResult:
+      type: object
+      required: [imported, rejected]
+      properties:
+        imported:
+          type: integer
+          minimum: 0
+        rejected:
+          type: array
+          items:
+            type: object
+            required: [row, reason]
+            properties:
+              row:
+                type: integer
+                minimum: 2
+              reason:
+                type: string
+                enum: [invalid, duplicate]
+    Cart:
+      type: object
+      required: [id, items]
+      properties:
+        id:
+          type: [integer, 'null']
+          minimum: 1
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, offer_id, quantity, unit_price_minor, currency]
+            properties:
+              id:
+                type: integer
+                minimum: 1
+              offer_id:
+                type: integer
+                minimum: 1
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 100
+              unit_price_minor:
+                type: integer
+                minimum: 0
+                format: int64
+              currency:
+                type: string
+                pattern: '^[A-Z]{3}$'
+                examples:
+                  - EUR
+    CheckoutQuote:
+      type: object
+      required: [currency, total_minor, expires_at, quote_token, items]
+      properties:
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        total_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+        quote_token:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required: [cart_item_id, offer_id, quantity, unit_price_minor, available_stock]
+            properties:
+              cart_item_id:
+                type: integer
+                minimum: 1
+              offer_id:
+                type: integer
+                minimum: 1
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 100
+              unit_price_minor:
+                type: integer
+                minimum: 0
+                format: int64
+              available_stock:
+                type: integer
+                minimum: 0
+    OrderLine:
+      type: object
+      required: [id, offer_id, product_name, platform, region, edition, quantity, unit_price_minor]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        offer_id:
+          type: integer
+          minimum: 1
+        product_name:
+          type: string
+        platform:
+          type: string
+        region:
+          type: string
+        edition:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 100
+        unit_price_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        keys:
+          type: array
+          items:
+            type: object
+            required: [id, revealed_at]
+            properties:
+              id:
+                type: integer
+                minimum: 1
+              revealed_at:
+                type: [string, 'null']
+                format: date-time
+          description: 'Present on fulfilled orders in the buyer order list.'
+    BuyerOrder:
+      type: object
+      required: [id, status, currency, total_minor, fulfilled_at, expires_at, seller_orders]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [pending, expired, confirmed, fulfilled]
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        total_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        fulfilled_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        seller_orders:
+          type: array
+          items:
+            type: object
+            required: [id, seller_id, seller_name, items]
+            properties:
+              id:
+                type: integer
+                minimum: 1
+              seller_id:
+                type: integer
+                minimum: 1
+              seller_name:
+                type: string
+              items:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderLine'
+    SellerOrder:
+      type: object
+      required: [id, seller_id, seller_name, order_id, status, currency, fulfilled_at, items]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        seller_id:
+          type: integer
+          minimum: 1
+        seller_name:
+          type: string
+        order_id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [pending, expired, confirmed, fulfilled]
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        fulfilled_at:
+          type: [string, 'null']
+          format: date-time
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - offer_id
+              - product_name
+              - platform
+              - region
+              - edition
+              - quantity
+              - unit_price_minor
+              - seller_proceeds_minor
+            properties:
+              id:
+                type: integer
+                minimum: 1
+              offer_id:
+                type: integer
+                minimum: 1
+              product_name:
+                type: string
+              platform:
+                type: string
+              region:
+                type: string
+              edition:
+                type: string
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 100
+              unit_price_minor:
+                type: integer
+                minimum: 0
+                format: int64
+              seller_proceeds_minor:
+                type: integer
+                minimum: 0
+                format: int64
+    Payment:
+      type: object
+      required: [id, order_id, provider, amount_minor, currency, status, checkout_url, paid_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        order_id:
+          type: integer
+          minimum: 1
+        provider:
+          type: string
+          enum: [stripe]
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        status:
+          type: string
+          enum: [pending, ready, failed, expired, paid, review]
+        checkout_url:
+          type: [string, 'null']
+          format: uri
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+    ConnectStatus:
+      type: object
+      required: [account_id, details_submitted, transfers_enabled, payouts_enabled]
+      properties:
+        account_id:
+          type: [string, 'null']
+        details_submitted:
+          type: boolean
+        transfers_enabled:
+          type: boolean
+        payouts_enabled:
+          type: boolean
+    ConnectOnboarding:
+      type: object
+      required: [account_id, url, expires_at]
+      properties:
+        account_id:
+          type: string
+        url:
+          type: string
+          format: uri
+        expires_at:
+          type: integer
+          minimum: 0
+          description: 'Unix timestamp in seconds.'
+    SellerBalance:
+      type: object
+      required: [balances, transfers_paused]
+      properties:
+        balances:
+          type: array
+          items:
+            type: object
+            required: [currency, available_minor]
+            properties:
+              currency:
+                type: string
+                pattern: '^[A-Z]{3}$'
+                examples:
+                  - EUR
+              available_minor:
+                type: integer
+                format: int64
+        transfers_paused:
+          type: boolean
+    SellerTransfer:
+      type: object
+      required: [id, status, amount_minor, currency, stripe_transfer_id, created_at, requires_reconciliation]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [pending, sent, failed, reversed]
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        stripe_transfer_id:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        requires_reconciliation:
+          type: boolean
+    Refund:
+      type: object
+      required: [id, order_id, payment_id, amount_minor, status, reason, kind, currency, refunded_at, items]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        order_id:
+          type: integer
+          minimum: 1
+        payment_id:
+          type: integer
+          minimum: 1
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        status:
+          type: string
+          enum: [pending, succeeded, failed, canceled]
+        reason:
+          type: [string, 'null']
+        kind:
+          type: string
+          enum: [order_items, unused_capture]
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        refunded_at:
+          type: [string, 'null']
+          format: date-time
+        items:
+          type: array
+          items:
+            type: object
+            required: [order_item_id, merchandise_minor, tax_minor, buyer_fee_minor, seller_debit_minor, commission_reversal_minor]
+            properties:
+              order_item_id:
+                type: integer
+                minimum: 1
+              merchandise_minor:
+                type: integer
+                minimum: 0
+                format: int64
+              tax_minor:
+                type: integer
+                minimum: 0
+                format: int64
+              buyer_fee_minor:
+                type: integer
+                minimum: 0
+                format: int64
+              seller_debit_minor:
+                type: integer
+                minimum: 0
+                format: int64
+              commission_reversal_minor:
+                type: integer
+                minimum: 0
+                format: int64
+    FinancialPayment:
+      type: object
+      required:
+        - id
+        - order_id
+        - provider
+        - amount_minor
+        - currency
+        - status
+        - provider_payment_id
+        - checkout_session_id
+        - checkout_closed_at
+        - paid_at
+        - checkout_submission_started_at
+        - created_at
+        - updated_at
+        - provider_checked_at
+        - provider_recovery_status
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        order_id:
+          type: integer
+          minimum: 1
+        provider:
+          type: string
+          enum: [stripe]
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        status:
+          type: string
+          enum: [pending, ready, failed, expired, paid, review]
+        provider_payment_id:
+          type: [string, 'null']
+        checkout_session_id:
+          type: [string, 'null']
+        checkout_closed_at:
+          type: [string, 'null']
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        checkout_submission_started_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        provider_checked_at:
+          type: [string, 'null']
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        provider_recovery_status:
+          type: [string, 'null']
+    FinancialEvent:
+      type: object
+      required: [id, payment_id, payout_id, provider, provider_event_id, event_type, status, processed_at, created_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        payment_id:
+          type: [integer, 'null']
+          minimum: 1
+        payout_id:
+          type: [integer, 'null']
+          minimum: 1
+        provider:
+          type: string
+        provider_event_id:
+          type: string
+        event_type:
+          type: string
+        status:
+          type: string
+          enum: [received, processed, ignored]
+        processed_at:
+          type: [string, 'null']
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        created_at:
+          type: string
+          format: date-time
+    FinancialCapture:
+      type: object
+      required:
+        - id
+        - payment_id
+        - order_id
+        - payment_event_id
+        - stripe_intent_id
+        - amount_minor
+        - currency
+        - captured_at
+        - reconciliation_reason
+        - created_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        payment_id:
+          type: integer
+          minimum: 1
+        order_id:
+          type: integer
+          minimum: 1
+        payment_event_id:
+          type: integer
+          minimum: 1
+        stripe_intent_id:
+          type: string
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        captured_at:
+          type: string
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        reconciliation_reason:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+    FinancialRefund:
+      type: object
+      required:
+        - id
+        - order_id
+        - payment_id
+        - amount_minor
+        - status
+        - stripe_payment_capture_id
+        - provider_refund_id
+        - refunded_at
+        - created_at
+        - updated_at
+        - provider_checked_at
+        - provider_recovery_status
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        order_id:
+          type: integer
+          minimum: 1
+        payment_id:
+          type: integer
+          minimum: 1
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        status:
+          type: string
+          enum: [pending, succeeded, failed, canceled]
+        stripe_payment_capture_id:
+          type: [integer, 'null']
+          minimum: 1
+        provider_refund_id:
+          type: [string, 'null']
+        refunded_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        provider_checked_at:
+          type: [string, 'null']
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        provider_recovery_status:
+          type: [string, 'null']
+    FinancialDispute:
+      type: object
+      required:
+        - id
+        - payment_id
+        - provider_dispute_id
+        - stripe_intent_id
+        - status
+        - provider_status
+        - amount_minor
+        - currency
+        - fee_minor
+        - fee_currency
+        - opened_at
+        - resolved_at
+        - needs_reconciliation
+        - overlap_refund_ids
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        payment_id:
+          type: integer
+          minimum: 1
+        provider_dispute_id:
+          type: string
+        stripe_intent_id:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [open, won, lost, void]
+        provider_status:
+          type: [string, 'null']
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: [string, 'null']
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        fee_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        fee_currency:
+          type: [string, 'null']
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        opened_at:
+          type: string
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        resolved_at:
+          type: [string, 'null']
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        needs_reconciliation:
+          type: boolean
+        overlap_refund_ids:
+          type: [array, 'null']
+          items:
+            type: integer
+            minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    FinancialTransfer:
+      type: object
+      required:
+        - id
+        - seller_id
+        - provider
+        - provider_account_id
+        - provider_payout_id
+        - status
+        - amount_minor
+        - currency
+        - submission_started_at
+        - paid_at
+        - created_at
+        - updated_at
+        - provider_checked_at
+        - provider_recovery_status
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        seller_id:
+          type: integer
+          minimum: 1
+        provider:
+          type: string
+        provider_account_id:
+          type: [string, 'null']
+        provider_payout_id:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [pending, sent, failed, reversed]
+        amount_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        submission_started_at:
+          type: [string, 'null']
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        provider_checked_at:
+          type: [string, 'null']
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        provider_recovery_status:
+          type: [string, 'null']
+    FinancialAudit:
+      type: object
+      required: [id, actor_user_id, action, record_type, record_id, created_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        actor_user_id:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+          enum: [list, view, view_ledger, replay]
+        record_type:
+          type: string
+          enum: [payments, events, captures, refunds, disputes, transfers, audits]
+        record_id:
+          type: [integer, 'null']
+          minimum: 1
+        created_at:
+          type: string
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+    LedgerEntry:
+      type: object
+      required:
+        - id
+        - seller_id
+        - seller_order_id
+        - refund_item_id
+        - dispute_id
+        - payout_id
+        - kind
+        - amount_minor
+        - currency
+        - source_key
+        - available_at
+        - created_at
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        seller_id:
+          type: integer
+          minimum: 1
+        seller_order_id:
+          type: [integer, 'null']
+          minimum: 1
+        refund_item_id:
+          type: [integer, 'null']
+          minimum: 1
+        dispute_id:
+          type: [integer, 'null']
+          minimum: 1
+        payout_id:
+          type: [integer, 'null']
+          minimum: 1
+        kind:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        source_key:
+          type: string
+        available_at:
+          type: string
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+        created_at:
+          type: string
+          description: 'Database timestamp in YYYY-MM-DD HH:MM:SS format.'
+    FinancialRecord:
+      anyOf:
+        - $ref: '#/components/schemas/FinancialPayment'
+        - $ref: '#/components/schemas/FinancialEvent'
+        - $ref: '#/components/schemas/FinancialCapture'
+        - $ref: '#/components/schemas/FinancialRefund'
+        - $ref: '#/components/schemas/FinancialDispute'
+        - $ref: '#/components/schemas/FinancialTransfer'
+        - $ref: '#/components/schemas/FinancialAudit'
+      description: 'Record representation selected by the record path parameter.'
+    CartRecord:
+      type: object
+      required: [id, user_id, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        user_id:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    OrderRecord:
+      type: object
+      required: [id, user_id, status, currency, total_minor, expires_at, fulfilled_at, confirmed_payment_id, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        user_id:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [pending, expired, confirmed, fulfilled]
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          examples:
+            - EUR
+        total_minor:
+          type: integer
+          minimum: 0
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+        fulfilled_at:
+          type: [string, 'null']
+          format: date-time
+        confirmed_payment_id:
+          type: [integer, 'null']
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SellerOrderRecord:
+      type: object
+      required: [id, seller_id, seller_name, order_id, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        seller_id:
+          type: integer
+          minimum: 1
+        seller_name:
+          type: string
+        order_id:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SellerRecord:
+      allOf:
+        - $ref: '#/components/schemas/Seller'
+        - type: object
+          required: [created_at, updated_at, transfers_paused]
+          properties:
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+            transfers_paused:
+              type: boolean
+    OfferRecord:
+      allOf:
+        - $ref: '#/components/schemas/Offer'
+        - type: object
+          required: [created_at, updated_at]
+          properties:
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+    ProductKeyPage:
+      type: object
+      required: [data, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductKey'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+        meta:
+          allOf:
+            - $ref: '#/components/schemas/PaginationMeta'
+            - type: object
+              required: [stock]
+              properties:
+                stock:
+                  type: object
+                  required: [total, available]
+                  properties:
+                    total:
+                      type: integer
+                      minimum: 0
+                    available:
+                      type: integer
+                      minimum: 0

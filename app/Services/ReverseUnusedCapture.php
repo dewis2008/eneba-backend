@@ -14,6 +14,7 @@ class ReverseUnusedCapture
 {
     public function handle(StripePaymentCapture $capture): void
     {
+        // Automatically reverse only late or additional captures eligible for a full refund //
         if (! in_array($capture->reconciliation_reason, StripePaymentCapture::REVERSIBLE_REASONS, true)) {
             return;
         }
@@ -21,6 +22,7 @@ class ReverseUnusedCapture
         DB::transaction(function () use ($capture): void {
             Payment::lockForUpdate()->findOrFail($capture->payment_id);
 
+            // Keep one refund per unused capture so retries cannot reserve it twice //
             $refund = Refund::firstOrCreate(['stripe_payment_capture_id' => $capture->id], [
                 'payment_id' => $capture->payment_id,
                 'order_id' => $capture->order_id,

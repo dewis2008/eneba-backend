@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Track the refund request identity, provider submission time, and allocations used for retries //
         Schema::table('refunds', function (Blueprint $table) {
             $table->char('idempotency_key_hash', 64)->nullable();
             $table->char('request_hash', 64)->nullable();

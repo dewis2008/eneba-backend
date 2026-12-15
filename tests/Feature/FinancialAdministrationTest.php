@@ -22,6 +22,7 @@ class FinancialAdministrationTest extends TestCase
 
     public function test_a_verified_admin_can_trace_only_the_confirmed_payment_to_order_ledger_entries(): void
     {
+        // Use multiple attempts on the same order to isolate the confirming payment's ledger //
         $fixture = $this->refundableOrder();
         $payment = $fixture['payment'];
         $group = $payment->order->sellerOrders()->sole();
@@ -60,6 +61,7 @@ class FinancialAdministrationTest extends TestCase
 
     public function test_replay_is_audited_and_uses_the_stored_event_without_exposing_its_payload(): void
     {
+        // Store a provider event and verify replay reads it without returning the encrypted inbox data //
         Queue::fake([ProcessStripeWebhook::class]);
         $event = PaymentEvent::create([
             'provider' => Payment::STRIPE, 'provider_account_ref' => 'platform', 'provider_event_id' => 'evt_replay',

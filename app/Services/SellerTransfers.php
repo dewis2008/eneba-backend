@@ -15,6 +15,7 @@ class SellerTransfers
 
     public function balances(Seller $seller): array
     {
+        // Sum only ledger entries that are available, grouped by currency //
         return DB::table('seller_ledger_entries')
             ->where('seller_id', $seller->id)
             ->where('available_at', '<=', now())
@@ -26,6 +27,7 @@ class SellerTransfers
 
     public function request(Seller $seller, int $amount, string $currency): Payout
     {
+        // Check that the seller and connected account can transfer funds before claiming the balance //
         abort_unless($seller->status === SellerStatus::Active && ! $seller->transfersPaused(), 409, 'Seller transfers are paused.');
         $account = $this->onboarding->status($seller);
         abort_unless($account['transfers_enabled'], 409, 'Complete Stripe Connect onboarding before requesting a transfer.');
@@ -36,6 +38,7 @@ class SellerTransfers
                 && $seller->payout_provider === Payout::PROVIDER
                 && $seller->provider_account_id === $account['account_id'], 409, 'Seller transfers are paused.');
 
+            // Recheck the balance under the seller lock to serialize concurrent requests //
             $available = DB::table('seller_ledger_entries')->where('seller_id', $seller->id)->where('currency', $currency)
                 ->where('available_at', '<=', now())->lockForUpdate()->sum('amount_minor');
             abort_if($available < $amount, 409, 'Insufficient available seller balance.');
@@ -58,6 +61,7 @@ class SellerTransfers
 
     public function postLedger(Payout $payout, string $kind, int $amount): void
     {
+        // Tie each debit or restoration to a stable source for the payout //
         DB::table('seller_ledger_entries')->insert([
             'seller_id' => $payout->seller_id,
             'payout_id' => $payout->id,

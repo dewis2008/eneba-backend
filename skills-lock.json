@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "laravel-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "a05d0cb036c1bd75998d368b049b758a867cbe03d88c98fec62aa421ee7939c4",
+      "skillPath": "skills/laravel-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "laravel-security": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "76754b92b4dbe1d7de632944924e51196e2a35c6dcb85ec0b4ba4d13adc15af6",
+      "skillPath": "skills/laravel-security/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "laravel-specialist": {
+      "commit": "06f89ecb6b66044e720cc2d8c082546ee1c1e038",
+      "computedHash": "5bacc1bd283933bfac24370008404feacce6f376eb52512a45ac371cf7115559",
+      "skillPath": "plugin/skills/laravel-specialist/SKILL.md",
+      "source": "Jeffallan/claude-skills",
+      "sourceType": "github"
+    },
+    "laravel-tdd": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "006ad22ac3d173507df1cdf01e4baf937622441c39b124c6226b7a450a3cfdc4",
+      "skillPath": "skills/laravel-tdd/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "laravel-verification": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "18cb85c73c03991ab1ab8718883fb923fae3bbfe8a2a517261b0fc8740ef50ca",
+      "skillPath": "skills/laravel-verification/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Store administrative access and replay history without storing provider payloads //
         Schema::create('financial_audits', function (Blueprint $table) {
             $table->id();
             $table->foreignId('actor_user_id')->constrained('users');

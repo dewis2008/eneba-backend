@@ -12,6 +12,7 @@ class SellerOrdersController
 {
     public function index(ListOrdersRequest $request, Seller $seller): AnonymousResourceCollection
     {
+        // Load only this seller's order groups and the data needed by the response //
         $orders = SellerOrder::where('seller_id', $seller->id)
             ->with(['items', 'order:id,status,currency,fulfilled_at'])
             ->orderByDesc('id')

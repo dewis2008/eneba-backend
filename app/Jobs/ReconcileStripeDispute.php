@@ -19,6 +19,7 @@ class ReconcileStripeDispute implements ShouldBeUnique, ShouldQueue
 
     public function uniqueId(): string
     {
+        // Deduplicate queued reconciliation for the same dispute //
         return (string) $this->disputeId;
     }
 
@@ -29,6 +30,7 @@ class ReconcileStripeDispute implements ShouldBeUnique, ShouldQueue
 
     public function handle(ReconcileDisputeRefunds $reconciler): void
     {
+        // Refresh Stripe state before releasing the competing refund or dispute adjustments //
         $reconciler->handle($this->disputeId);
     }
 }

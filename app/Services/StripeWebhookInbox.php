@@ -15,6 +15,7 @@ class StripeWebhookInbox
 {
     public function receive(#[SensitiveParameter] string $body, string $signature): void
     {
+        // Check the configured provider mode and verify the signature against the original request body //
         $secret = config('services.stripe.webhook_secret');
         $apiKey = config('services.stripe.secret');
         abort_unless(
@@ -37,6 +38,7 @@ class StripeWebhookInbox
 
     public function storePlatformEvent(Event $event, bool $liveMode): void
     {
+        // Accept platform events and deduplicate them by Stripe event ID //
         abort_unless(
             $event->object === 'event' && $event->livemode === $liveMode && ! isset($event->account)
                 && is_string($event->id) && str_starts_with($event->id, 'evt_') && strlen($event->id) <= 191
@@ -55,6 +57,7 @@ class StripeWebhookInbox
             'payload' => $event->toArray(),
         ]);
 
+        // Queue only events that still need to be processed //
         if ($stored->status === PaymentEvent::RECEIVED) {
             ProcessStripeWebhook::dispatch($stored->id)->afterCommit();
         }

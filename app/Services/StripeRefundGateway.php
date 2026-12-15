@@ -10,6 +10,7 @@ class StripeRefundGateway
 {
     public function create(Refund $refund): array
     {
+        // Target the recorded capture when refunding a payment that did not fulfill the order //
         $stripe = new StripeClient(Config::string('services.stripe.secret'));
 
         return $stripe->refunds->create([

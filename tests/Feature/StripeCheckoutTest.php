@@ -22,6 +22,7 @@ class StripeCheckoutTest extends TestCase
 
     public function test_buyer_can_queue_checkout_and_poll_the_test_mode_session(): void
     {
+        // Fake Stripe's response so the queued attempt can be followed from pending to ready //
         config(['services.stripe.secret' => 'sk_test_fixture']);
         Queue::fake([CreateStripeCheckoutSession::class]);
         $order = $this->order();
@@ -86,6 +87,7 @@ class StripeCheckoutTest extends TestCase
 
     public function test_payment_attempts_are_scoped_to_the_buyer_and_order(): void
     {
+        // Create separate buyers and orders to check both payment lookup boundaries //
         config(['services.stripe.secret' => 'sk_test_fixture']);
         Queue::fake();
         $order = $this->order();

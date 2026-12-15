@@ -16,6 +16,7 @@ class SellerTransferConcurrencyTest extends TestCase
 
     public function test_two_concurrent_requests_cannot_overdraw_the_seller_balance(): void
     {
+        // Submit two competing transfers against the same available balance //
         $this->beforeApplicationDestroyed(fn () => $this->truncateTablesForAllConnections());
         $owner = User::factory()->create();
         $seller = $this->connectedSeller($owner, 'concurrent');
@@ -33,6 +34,7 @@ class SellerTransferConcurrencyTest extends TestCase
         }
 
         try {
+            // Hold the seller row until both subprocesses reach the same balance check //
             DB::beginTransaction();
 
             try {

@@ -20,6 +20,7 @@ class Payment extends Model
 
     protected function casts(): array
     {
+        // Convert the payment state and Checkout timestamps before the worker compares them //
         return [
             'status' => PaymentStatus::class,
             'checkout_submission_started_at' => 'immutable_datetime',

@@ -43,6 +43,7 @@ class PasswordResetService
 
     private function withLockedAccount(string $email, Closure $operation): string
     {
+        // Serialize reset requests for the same account to protect single-use tokens //
         return DB::transaction(function () use ($email, $operation): string {
             // Serialize reset token issuance and consumption for the same account //
             User::query()

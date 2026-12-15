@@ -36,6 +36,7 @@ class CreateStripeCheckoutSession implements ShouldBeUnique, ShouldQueue
 
     public function handle(StripeCheckoutGateway $stripe, StoreStripeCheckoutSession $sessions): void
     {
+        // Claim the pending attempt under the same order lock used for capture and expiry //
         $candidate = Payment::findOrFail($this->paymentId);
         $payment = DB::transaction(function () use ($candidate): ?Payment {
             $order = Order::lockForUpdate()->findOrFail($candidate->order_id);
@@ -51,6 +52,7 @@ class CreateStripeCheckoutSession implements ShouldBeUnique, ShouldQueue
                 return null;
             }
 
+            // Use the first submission time to decide whether Stripe can safely deduplicate a retry //
             $started = $payment->checkout_submission_started_at ?? $payment->created_at;
             if ($started->lte(now()->subHours(StripeRecoveryGateway::RETRY_HOURS))) {
                 return null;
@@ -67,6 +69,7 @@ class CreateStripeCheckoutSession implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // Call Stripe after releasing the database locks //
         $session = $stripe->create($payment->order, $payment);
 
         if (! is_string($session->id) || ! is_string($session->url) || $session->url === '') {

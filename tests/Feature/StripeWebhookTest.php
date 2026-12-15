@@ -43,6 +43,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_a_signed_test_mode_capture_fulfills_once_and_marks_reserved_keys_sold(): void
     {
+        // Reserve stock before sending a signed capture and replaying the same event //
         $this->freezeTime();
         $payment = $this->startPayment();
         Queue::fake([ProcessStripeWebhook::class]);
@@ -99,6 +100,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_invalid_stale_and_wrong_mode_signatures_or_events_are_refused(): void
     {
+        // Change signature timing and event mode independently to exercise acceptance checks //
         $payment = $this->startPayment();
         $event = $this->capture($payment);
         $body = json_encode($event, JSON_THROW_ON_ERROR);
@@ -120,6 +122,7 @@ class StripeWebhookTest extends TestCase
     #[TestWith(['unsupported_capture', ['capture_method' => 'manual']])]
     public function test_invalid_captures_are_recorded_without_confirming(string $reason, array $fields): void
     {
+        // Vary capture details and check that mismatches are retained for review //
         $this->freezeTime();
         $payment = $this->startPayment();
 
@@ -137,6 +140,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_capture_at_the_reservation_deadline_is_recorded_as_late(): void
     {
+        // Use the exact expiration timestamp to test which side owns the boundary //
         $this->freezeTime();
         $payment = $this->startPayment();
 
@@ -162,6 +166,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_a_timely_capture_can_fulfill_after_the_deadline_while_the_reservation_remains(): void
     {
+        // Advance the delivery time without releasing keys so Stripe's capture time determines eligibility //
         $this->freezeTime();
         $payment = $this->startPayment();
         $event = $this->capture($payment);
@@ -175,6 +180,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_a_timely_capture_with_released_stock_is_recorded_for_reconciliation(): void
     {
+        // Expire the reservation before receiving the timely provider event //
         $this->freezeTime();
         $payment = $this->startPayment();
         $event = $this->capture($payment);
@@ -192,6 +198,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_missing_reservation_keys_prevent_confirmation_even_for_a_timely_capture(): void
     {
+        // Remove a key assignment so a valid capture still cannot fulfill the full order //
         $this->freezeTime();
         $payment = $this->startPayment();
         DB::table('product_keys')->update(['reserved_until' => null]);
@@ -206,6 +213,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_only_the_first_eligible_payment_is_selected_and_additional_captures_are_recorded(): void
     {
+        // Send successful captures for the same order and check which payment won //
         $this->freezeTime();
         $winner = $this->startPayment();
         $other = $winner->order->payments()->create([
@@ -230,6 +238,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_an_additional_capture_refunds_its_own_intent_without_touching_the_sale_or_winning_balance(): void
     {
+        // Refund the extra PaymentIntent after the original capture has posted seller earnings //
         $this->freezeTime();
         $payment = $this->startPayment();
         $this->sendEvent($this->capture($payment, 'evt_winning_payment', 'pi_winning_payment'))->assertNoContent();
@@ -287,6 +296,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_one_capture_fulfills_both_sellers_and_posts_each_sale_once(): void
     {
+        // Use two seller groups in one order to verify independent ledger sales //
         $this->freezeTime();
         $secondSeller = $this->createSeller('second-shop');
         $secondOffer = $this->createOffer($this->createProduct('second-game'), $secondSeller, ['price_minor' => 1500]);
@@ -331,6 +341,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_confirmed_legacy_orders_with_sold_keys_can_be_fulfilled(): void
     {
+        // Start from an earlier confirmed order whose sold keys are still linked to their lines //
         $this->freezeTime();
         $payment = $this->startPayment();
         $payment->update(['status' => 'paid', 'paid_at' => now()]);
@@ -369,6 +380,7 @@ class StripeWebhookTest extends TestCase
 
     private function capture(Payment $payment, string $eventId = 'evt_fixture', string $intentId = 'pi_test_fixture', array $fields = []): array
     {
+        // Build a Stripe success event that can be varied without rebuilding the local attempt fixture //
         return [
             'id' => $eventId,
             'object' => 'event',
@@ -397,6 +409,7 @@ class StripeWebhookTest extends TestCase
 
     private function sendRaw(string $body, string $signature): TestResponse
     {
+        // Send the exact JSON body associated with the signature header //
         return $this->call('POST', '/api/webhooks/stripe', server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT' => 'application/json',

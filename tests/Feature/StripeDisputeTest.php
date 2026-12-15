@@ -37,6 +37,7 @@ class StripeDisputeTest extends TestCase
 
     public function test_open_dispute_debits_only_proceeds_remaining_after_a_successful_refund(): void
     {
+        // Apply a refund first so the dispute can only debit the remaining seller earnings //
         $this->freezeTime();
         $order = $this->orderWithSales();
         $refund = $this->requestRefund($order);
@@ -62,6 +63,7 @@ class StripeDisputeTest extends TestCase
     #[TestWith(['lost', 450, 0])]
     public function test_dispute_outcomes_and_replayed_closures_only_reverse_a_win(string $outcome, int $balance, int $reversals): void
     {
+        // Exercise the distinct provider outcomes and verify replay does not duplicate a credit //
         $this->freezeTime();
         $order = $this->orderWithSales();
         $opened = now()->timestamp;
@@ -84,6 +86,7 @@ class StripeDisputeTest extends TestCase
 
     public function test_two_seller_dispute_is_prorated_and_the_next_dispute_cannot_overdraw_either_sale(): void
     {
+        // Use a multi-seller order to check proportional allocation and each seller's cap //
         $order = $this->orderWithSales(twoSellers: true);
         $this->webhook('evt_first', 'charge.dispute.created', $this->disputeSnapshot(amount: 1500))->assertNoContent();
 
@@ -96,6 +99,7 @@ class StripeDisputeTest extends TestCase
 
     public function test_pending_refund_holds_only_its_seller_until_both_stripe_objects_are_reconciled(): void
     {
+        // Leave one seller's refund pending to check the hold scope and later release //
         $this->freezeTime();
         $order = $this->orderWithSales(twoSellers: true);
         $refund = $this->requestRefund($order);
@@ -158,6 +162,7 @@ class StripeDisputeTest extends TestCase
 
     public function test_an_unsubmitted_refund_is_canceled_only_after_checking_stripe(): void
     {
+        // Leave the refund queued while Stripe reports on whether it exists //
         $this->freezeTime();
         $order = $this->orderWithSales();
         $refund = $this->requestRefund($order);

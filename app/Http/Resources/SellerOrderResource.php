@@ -12,6 +12,7 @@ class SellerOrderResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Show the seller's own line snapshots and proceeds for this order group //
         return [
             ...$this->only(['id', 'seller_id', 'seller_name', 'order_id']),
             'status' => $this->order->status,

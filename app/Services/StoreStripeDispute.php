@@ -14,6 +14,7 @@ class StoreStripeDispute
 
     public function apply(Payment $payment, array $snapshot, Carbon $observedAt, bool $authoritative = false): ?PaymentDispute
     {
+        // Validate the provider snapshot before applying its status, amounts, and timestamps //
         $id = $snapshot['id'] ?? null;
         $amount = $snapshot['amount'] ?? null;
         $currency = $snapshot['currency'] ?? null;
@@ -39,12 +40,14 @@ class StoreStripeDispute
         $dispute = PaymentDispute::where('payment_id', $payment->id)->where('provider_dispute_id', $id)->lockForUpdate()->first()
             ?? new PaymentDispute(['payment_id' => $payment->id, 'provider_dispute_id' => $id, 'fee_minor' => 0]);
 
+        // Track withdrawal fees separately from the disputed amount //
         $transactions = $snapshot['balance_transactions'] ?? [];
         [$fee, $feeCurrency] = $this->withdrawalFee(is_array($transactions) ? $transactions : []);
         if ($fee !== null && ($dispute->fee_currency === null || $dispute->fee_currency === $feeCurrency)) {
             $dispute->fill(['fee_minor' => max($fee, $dispute->fee_minor), 'fee_currency' => $feeCurrency]);
         }
 
+        // Ignore stale status changes while keeping any newly observed withdrawal fee //
         if (! $authoritative && $dispute->provider_observed_at !== null
             && ($observedAt->lt($dispute->provider_observed_at)
                 || ($observedAt->eq($dispute->provider_observed_at) && $dispute->status !== PaymentDispute::OPEN && $status === PaymentDispute::OPEN))) {
@@ -68,6 +71,7 @@ class StoreStripeDispute
             return $dispute;
         }
 
+        // Hold affected sellers when a pending refund overlaps a formal dispute //
         $pending = in_array($providerStatus, PaymentDispute::FORMAL_STATUSES, true) && $this->holdPendingRefunds($payment, $dispute);
 
         if (! $pending && $payment->disputes()->where('needs_reconciliation', true)->lockForUpdate()->first(['id']) === null) {
@@ -99,6 +103,7 @@ class StoreStripeDispute
             'overlap_refund_ids' => array_values(array_unique([...($dispute->overlap_refund_ids ?? []), ...$refunds->modelKeys()])),
         ]);
 
+        // Scope transfer holds to sellers whose proceeds are tied to the pending refunds //
         $sellers = $refunds->flatMap(fn ($refund) => $refund->items->isEmpty()
             ? $payment->order->sellerOrders()->pluck('seller_id')
             : $refund->items->pluck('seller_id'))->unique();

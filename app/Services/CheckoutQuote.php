@@ -63,6 +63,7 @@ class CheckoutQuote
         abort_if($items === null || $items->isEmpty(), 409, 'The cart is empty.');
         abort_if($items->count() > BuyerCart::MAX_ITEMS, 409, 'The cart has too many items.');
 
+        // Read the current offer and stock snapshot for every line in the cart //
         $offers = $this->offers($items->pluck('offer_id')->all(), $lock);
         $lines = [];
         $currency = $offers->first()->currency;

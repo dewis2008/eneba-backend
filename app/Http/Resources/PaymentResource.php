@@ -12,6 +12,7 @@ class PaymentResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Hide the Checkout URL when the order no longer accepts payment //
         $open = $this->order->canAcceptPayment();
         $status = ! $open && in_array($this->status, [PaymentStatus::Pending, PaymentStatus::Ready], true)
             ? PaymentStatus::Expired : $this->status;

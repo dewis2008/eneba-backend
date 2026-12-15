@@ -19,6 +19,7 @@ class RefundConcurrencyTest extends TestCase
 
     public function test_two_concurrent_refunds_cannot_reserve_more_than_the_captured_payment(): void
     {
+        // Race two requests whose combined refund amounts exceed the capture //
         $this->beforeApplicationDestroyed(fn () => $this->truncateTablesForAllConnections());
         $fixture = $this->refundableOrder();
         $first = OrderItem::findOrFail($fixture['item']);
@@ -48,6 +49,7 @@ class RefundConcurrencyTest extends TestCase
         }
 
         try {
+            // Hold the payment row until both refund requests are waiting to allocate the remaining capture //
             DB::beginTransaction();
 
             try {

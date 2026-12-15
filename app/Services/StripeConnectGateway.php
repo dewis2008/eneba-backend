@@ -9,6 +9,7 @@ class StripeConnectGateway
 {
     public function client(): StripeClient
     {
+        // Limit Connect account and transfer calls to a configured Stripe test platform //
         $key = config('services.stripe.secret');
         abort_unless(is_string($key) && preg_match('/\A(?:sk|rk)_test_/', $key), 503, 'Stripe Connect test mode is unavailable.');
 
@@ -17,6 +18,7 @@ class StripeConnectGateway
 
     public function createAccount(string $requestKey): string
     {
+        // Reuse the same provider key if onboarding retries account creation //
         $account = $this->client()->accounts->create([
             'type' => 'express',
             'capabilities' => ['transfers' => ['requested' => true]],
@@ -42,6 +44,7 @@ class StripeConnectGateway
 
     public function onboardingLink(string $accountId, int $sellerId): array
     {
+        // Return the seller to the frontend for completion or a fresh onboarding link //
         $settingsUrl = rtrim(Config::string('app.frontend_url'), '/')."/seller/{$sellerId}/connect";
         $link = $this->client()->accountLinks->create([
             'account' => $accountId,

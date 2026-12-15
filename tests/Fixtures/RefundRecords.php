@@ -12,6 +12,7 @@ trait RefundRecords
 
     private function refundableOrder(): array
     {
+        // Create a paid order with a sold key and a confirming Stripe payment //
         $seller = $this->createSeller('refund-shop');
         $offer = $this->createOffer($this->createProduct('refund-game'), $seller);
         $history = $this->createOrderHistory($offer, $seller, User::factory()->create());

@@ -11,6 +11,7 @@ class SellerTransferResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Flag unresolved pending submissions once automatic retries have stopped //
         return [
             'id' => $this->id,
             'status' => $this->status,

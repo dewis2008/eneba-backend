@@ -10,6 +10,7 @@ class ApplicationHealthTest extends TestCase
 {
     public function test_health_endpoint_returns_ok(): void
     {
+        // Exercise Laravel's health endpoint through the HTTP kernel //
         $this->get('/up')->assertOk();
     }
 

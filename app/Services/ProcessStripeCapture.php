@@ -19,6 +19,7 @@ class ProcessStripeCapture
 
     public function handle(int $eventId): void
     {
+        // Lock the inbox row so concurrent deliveries cannot process it twice //
         DB::transaction(function () use ($eventId): void {
             $event = PaymentEvent::lockForUpdate()->findOrFail($eventId);
 
@@ -57,6 +58,7 @@ class ProcessStripeCapture
             return null;
         }
 
+        // Resolve the local attempt from the metadata written during Checkout creation //
         $attempt = Payment::where('provider', Payment::STRIPE)->where('request_key', $ref)->first();
 
         if ($attempt === null || ($intent['metadata']['order_id'] ?? null) !== (string) $attempt->order_id) {
@@ -80,6 +82,7 @@ class ProcessStripeCapture
             $reason = 'reservation_unavailable';
         }
 
+        // Keep a record of the capture even when it cannot fulfill this order //
         $capture = StripePaymentCapture::create([
             'payment_id' => $payment->id,
             'order_id' => $order->id,
@@ -91,6 +94,7 @@ class ProcessStripeCapture
             'reconciliation_reason' => $reason,
         ]);
 
+        // Confirm the eligible capture or hand the unused capture to reconciliation //
         if ($reason === null) {
             $payment->update(['status' => PaymentStatus::Paid, 'provider_payment_id' => $intentId, 'paid_at' => $capturedAt]);
             $order->update(['status' => Order::CONFIRMED, 'confirmed_payment_id' => $payment->id]);
@@ -126,6 +130,7 @@ class ProcessStripeCapture
 
     private function hasReservation(Order $order, Carbon $capturedAt): bool
     {
+        // Confirm every order line still has its expected reserved keys at the capture time //
         $items = $order->items()->get(['id', 'quantity']);
         $keys = ProductKey::whereIn('order_item_id', $items->modelKeys())->orderBy('id')->lockForUpdate()
             ->get(['id', 'order_item_id', 'status', 'reserved_until']);

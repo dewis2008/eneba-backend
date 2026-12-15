@@ -23,14 +23,17 @@ class ReconcileStalledProviderOperations implements ShouldBeUnique, ShouldQueue
 
     public function handle(): void
     {
+        // Give normal workers time to run and limit how often unresolved operations look up Stripe //
         $stalled = now()->subMinutes(5);
         $lookupDue = now()->subHour();
         $retryCutoff = now()->subHours(StripeRecoveryGateway::RETRY_HOURS);
 
+        // Recover accepted events whose original queue job never completed //
         PaymentEvent::where('provider', Payment::STRIPE)->where('status', PaymentEvent::RECEIVED)
             ->where('created_at', '<=', $stalled)->whereNotNull('payload')->select('id')
             ->eachById(fn (PaymentEvent $event) => ProcessStripeWebhook::dispatch($event->id));
 
+        // Submit refunds within the retry window and look up older or already recorded submissions //
         Refund::where('status', RefundStatus::Pending)->where('updated_at', '<=', $stalled)
             ->whereHas('payment', fn (Builder $payment) => $payment->where('provider', Payment::STRIPE))
             ->where(fn (Builder $refund) => $refund->whereNull('provider_checked_at')->orWhere('provider_checked_at', '<=', $lookupDue))
@@ -43,11 +46,13 @@ class ReconcileStalledProviderOperations implements ShouldBeUnique, ShouldQueue
                 }
             });
 
+        // Look up old pending transfers without sending a fresh transfer request //
         Payout::where('provider', Payout::PROVIDER)->where('status', Payout::PENDING)
             ->where('submission_started_at', '<=', now()->subHours(Payout::RETRY_HOURS))
             ->where(fn (Builder $payout) => $payout->whereNull('provider_checked_at')->orWhere('provider_checked_at', '<=', $lookupDue))
             ->select('id')->eachById(fn (Payout $payout) => ReconcileStripeOperation::dispatch(FinancialRecord::Transfers, $payout->id));
 
+        // Retry missing sessions only while both the order and the retry window are open //
         Payment::where('provider', Payment::STRIPE)->where('updated_at', '<=', $stalled)
             ->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Ready, PaymentStatus::Failed, PaymentStatus::Expired])
             ->where(fn (Builder $payment) => $payment->whereNull('provider_recovery_status')->orWhere('provider_recovery_status', '!=', 'closed'))

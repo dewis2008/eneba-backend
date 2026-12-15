@@ -16,6 +16,7 @@ class SellerTransferController extends Controller
 {
     public function balance(Seller $seller, SellerTransfers $transfers): JsonResponse
     {
+        // Return the available balance along with any current transfer hold //
         return response()->json(['data' => [
             'balances' => $transfers->balances($seller),
             'transfers_paused' => $seller->transfersPaused(),
@@ -35,6 +36,7 @@ class SellerTransferController extends Controller
 
     public function store(StoreSellerTransferRequest $request, Seller $seller, SellerTransfers $transfers): JsonResponse
     {
+        // Normalize the currency before reserving funds for the payout //
         $payout = $transfers->request($seller, (int) $request->validated('amount_minor'), strtoupper($request->validated('currency')));
 
         return (new SellerTransferResource($payout))->response()->setStatusCode(202);
@@ -42,6 +44,7 @@ class SellerTransferController extends Controller
 
     private function transfers(Seller $seller): Builder
     {
+        // Share the seller and Stripe scope between the list and detail routes //
         return Payout::where('seller_id', $seller->id)->where('provider', Payout::PROVIDER);
     }
 }

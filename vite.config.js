@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
     plugins: [
         laravel({
+            // Register the styles and scripts Laravel exposes through Vite //
             input: ['resources/css/app.css', 'resources/js/app.js'],
             refresh: true,
             fonts: [
@@ -18,6 +19,7 @@ export default defineConfig({
     ],
     server: {
         watch: {
+            // Avoid reloading the browser when Laravel compiles a view //
             ignored: ['**/storage/framework/views/**'],
         },
     },

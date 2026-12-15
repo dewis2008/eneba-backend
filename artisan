@@ -6,10 +6,10 @@ use Symfony\Component\Console\Input\ArgvInput;
 
 define('LARAVEL_START', microtime(true));
 
-// Register the Composer autoloader...
+// Load application classes and Composer dependencies //
 require __DIR__.'/vendor/autoload.php';
 
-// Bootstrap Laravel and handle the command...
+// Bootstrap Laravel and pass the terminal arguments to the console kernel //
 /** @var Application $app */
 $app = require_once __DIR__.'/bootstrap/app.php';
 

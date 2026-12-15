@@ -10,6 +10,7 @@ class ListOrdersRequest extends FormRequest
 {
     public function rules(): array
     {
+        // Use the shared page bounds for order and transfer history //
         return Arr::only(CatalogFilters::RULES, ['page', 'per_page']);
     }
 }

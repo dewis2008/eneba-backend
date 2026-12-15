@@ -15,6 +15,7 @@ class OrderController
 {
     public function index(ListOrdersRequest $request): AnonymousResourceCollection
     {
+        // Only load sold key metadata for orders belonging to the signed-in buyer //
         $orders = Order::where('user_id', $request->user()->id)
             ->with(['sellerOrders.items.keys' => fn ($keys) => $keys
                 ->where('status', ProductKeyStatus::Sold)

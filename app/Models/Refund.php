@@ -37,11 +37,13 @@ class Refund extends Model
 
     public function stripeIntentId(): string
     {
+        // Use the unused capture's own PaymentIntent when the refund reverses that capture //
         return $this->stripeCapture?->stripe_intent_id ?? $this->payment->provider_payment_id;
     }
 
     public function currency(): string
     {
+        // Use the currency of the actual capture being refunded //
         return $this->stripeCapture?->currency ?? $this->payment->currency;
     }
 

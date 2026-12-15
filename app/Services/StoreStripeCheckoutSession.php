@@ -12,6 +12,7 @@ class StoreStripeCheckoutSession
 {
     public function handle(Payment $payment, Session $session): void
     {
+        // Lock the order and attempt before storing the provider session returned to the buyer //
         DB::transaction(function () use ($payment, $session): void {
             $order = Order::lockForUpdate()->findOrFail($payment->order_id);
             $payment = Payment::lockForUpdate()->findOrFail($payment->id);

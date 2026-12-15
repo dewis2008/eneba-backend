@@ -8,11 +8,13 @@ class StoreRefundRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        // Validate the caller's header alongside the requested refund lines //
         $this->merge(['idempotency_key' => $this->header('Idempotency-Key')]);
     }
 
     public function rules(): array
     {
+        // Require distinct order lines and allow the amount to be omitted for a remaining balance refund //
         return [
             'idempotency_key' => ['required', 'string', 'regex:/\A[\x21-\x7E]{1,128}\z/'],
             'reason' => ['nullable', 'string', 'max:255'],

@@ -14,6 +14,7 @@ class ApplyStripeRefund
 
     public function handle(Refund $refund, array $snapshot, CarbonInterface $occurredAt): bool
     {
+        // Lock the payment and refund before validating that the Stripe snapshot matches both //
         return DB::transaction(function () use ($refund, $snapshot, $occurredAt): bool {
             $payment = Payment::lockForUpdate()->findOrFail($refund->payment_id);
             $refund = Refund::lockForUpdate()->findOrFail($refund->id);
@@ -33,6 +34,7 @@ class ApplyStripeRefund
                 return false;
             }
 
+            // Allow a later provider failure to reverse a refund that already posted a debit //
             $wasSuccessful = $refund->status === RefundStatus::Succeeded;
 
             if ($refund->status !== RefundStatus::Pending && ! ($wasSuccessful && $state === RefundStatus::Failed)) {
@@ -45,6 +47,7 @@ class ApplyStripeRefund
                 'refunded_at' => $state === RefundStatus::Succeeded ? $occurredAt : null,
             ]);
 
+            // Defer ledger changes while a dispute and refund still need joint reconciliation //
             if ($payment->disputes()->where('needs_reconciliation', true)->lockForUpdate()->first(['id']) === null) {
                 $this->settleLedger($refund, $currency, $occurredAt);
 
@@ -61,6 +64,7 @@ class ApplyStripeRefund
 
     public function settleLedger(Refund $refund, string $currency, CarbonInterface $occurredAt): void
     {
+        // Apply seller adjustments only to order-line refunds //
         if ($refund->stripe_payment_capture_id !== null) {
             return;
         }
@@ -79,6 +83,7 @@ class ApplyStripeRefund
         $kind = $reversal ? 'refund_reversal' : 'refund';
 
         foreach ($debits as $item) {
+            // Use a stable source key so replay cannot post the same adjustment twice //
             $source = $kind.':refund_item:'.$item->id;
             $ledger = DB::table('seller_ledger_entries');
 

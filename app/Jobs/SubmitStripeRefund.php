@@ -36,6 +36,7 @@ class SubmitStripeRefund implements ShouldBeUnique, ShouldQueue
 
     public function handle(StripeRefundGateway $stripe, ApplyStripeRefund $updates): void
     {
+        // Lock the payment before claiming a refund so a dispute can defer submission //
         $paymentId = Refund::findOrFail($this->refundId)->payment_id;
         $submission = DB::transaction(function () use ($paymentId): ?Refund {
             $payment = Payment::lockForUpdate()->findOrFail($paymentId);
@@ -55,6 +56,7 @@ class SubmitStripeRefund implements ShouldBeUnique, ShouldQueue
                 throw new DomainException('The refund needs reconciliation before it can be resubmitted.');
             }
 
+            // Record the first attempt before calling Stripe so an uncertain result can be recovered //
             if ($refund->submission_started_at === null) {
                 $refund->update(['submission_started_at' => now()]);
             }

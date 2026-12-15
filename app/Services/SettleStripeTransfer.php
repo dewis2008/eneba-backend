@@ -12,6 +12,7 @@ class SettleStripeTransfer
 
     public function record(Payout $payout, array $receipt): bool
     {
+        // Match the receipt against the saved payout while its seller balance is locked //
         return DB::transaction(function () use ($payout, $receipt): bool {
             Seller::lockForUpdate()->findOrFail($payout->seller_id);
             $payout = Payout::lockForUpdate()->findOrFail($payout->id);
@@ -29,6 +30,7 @@ class SettleStripeTransfer
                 return false;
             }
 
+            // Leave a full reversal final even if its creation receipt arrives later //
             if ($payout->status === Payout::REVERSED) {
                 return true;
             }
@@ -50,6 +52,7 @@ class SettleStripeTransfer
 
     public function fail(Payout $payout): void
     {
+        // Restore funds only when a pending transfer still has no provider receipt //
         DB::transaction(function () use ($payout) {
             Seller::lockForUpdate()->findOrFail($payout->seller_id);
             $payout = Payout::lockForUpdate()->findOrFail($payout->id);

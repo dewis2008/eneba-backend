@@ -12,6 +12,7 @@ $app = require __DIR__.'/../../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 
+// Restrict the subprocess to the test environment before submitting checkout //
 if (! $app->environment('testing')) {
     throw new RuntimeException('Run this checkout fixture only in the testing environment.');
 }
@@ -26,6 +27,7 @@ $request = Request::create('/api/orders', 'POST', server: [
 $app->instance('request', $request);
 Auth::guard('web')->setUser(User::findOrFail($buyer));
 
+// Signal the parent test as soon as the worker reaches the shared product lock //
 DB::connection()->beforeExecuting(function (string $sql): void {
     if (str_contains($sql, 'from `products`') && str_ends_with($sql, 'for update')) {
         fwrite(STDOUT, "product-lock\n");

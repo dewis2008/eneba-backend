@@ -28,6 +28,7 @@ class BrowserSessionTest extends TestCase
 
     public function test_cross_origin_preflight_allows_credentials_for_the_configured_frontend(): void
     {
+        // Simulate a browser preflight from the configured frontend origin //
         $cookies = [];
         $preflight = [
             'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
@@ -49,6 +50,7 @@ class BrowserSessionTest extends TestCase
 
     public function test_browser_uses_csrf_and_a_session_cookie_to_read_its_cart_and_log_out(): void
     {
+        // Keep a browser cookie jar so the test observes actual session and CSRF behavior //
         $user = User::factory()->create(['password' => 'original-password']);
         $cartId = $this->createCart($user);
         $cookies = [];
@@ -73,6 +75,7 @@ class BrowserSessionTest extends TestCase
 
     public function test_password_reset_invalidates_an_existing_browser_session(): void
     {
+        // Open a session before resetting the password so the old cookies can be checked afterward //
         Notification::fake();
         $user = User::factory()->create(['password' => 'original-password']);
         $cartId = $this->createCart($user);
@@ -103,6 +106,7 @@ class BrowserSessionTest extends TestCase
 
     private function createCart(User $user): int
     {
+        // Create an owned cart for exercising the stateful route through the browser helper //
         return DB::table('carts')->insertGetId([
             'user_id' => $user->id,
             'created_at' => now(),
