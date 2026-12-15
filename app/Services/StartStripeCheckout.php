@@ -19,7 +19,7 @@ class StartStripeCheckout
             abort_unless($order->total_minor > 0 && $order->total_minor <= 99_999_999, 409, 'This order total is outside the Stripe payment range.');
 
             $payment = $order->payments()->where('provider', Payment::STRIPE)
-                ->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Ready])->latest('id')->first()
+                ->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Ready, PaymentStatus::Failed])->latest('id')->first()
                 ?? $order->payments()->create([
                     'provider' => Payment::STRIPE,
                     'request_key' => (string) Str::uuid(),
@@ -28,7 +28,7 @@ class StartStripeCheckout
                     'currency' => $order->currency,
                 ]);
 
-            if ($payment->status === PaymentStatus::Pending) {
+            if ($payment->status === PaymentStatus::Pending && $payment->checkout_session_id === null) {
                 CreateStripeCheckoutSession::dispatch($payment->id)->afterCommit();
             }
 

@@ -2,6 +2,7 @@
 
 use App\Enums\RefundStatus;
 use App\Jobs\CloseStripeCheckoutSessions;
+use App\Jobs\ReconcileStalledProviderOperations;
 use App\Jobs\ReconcileStripeDispute;
 use App\Jobs\ReleaseExpiredReservations;
 use App\Jobs\SubmitStripeTransfer;
@@ -59,3 +60,5 @@ Artisan::command('transfers:submit-pending', function (): void {
 })->purpose('Resume pending Stripe Transfers within the provider idempotency window');
 
 Schedule::command('transfers:submit-pending')->everyFiveMinutes()->withoutOverlapping();
+
+Schedule::job(new ReconcileStalledProviderOperations)->everyFiveMinutes();

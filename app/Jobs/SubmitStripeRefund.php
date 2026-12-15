@@ -6,6 +6,7 @@ use App\Enums\RefundStatus;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Services\ApplyStripeRefund;
+use App\Services\StripeRecoveryGateway;
 use App\Services\StripeRefundGateway;
 use DomainException;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -50,7 +51,7 @@ class SubmitStripeRefund implements ShouldBeUnique, ShouldQueue
             }
 
             // A retry beyond Stripe's idempotency window could issue the same refund twice.
-            if ($refund->submission_started_at?->addHours(23)->isPast()) {
+            if ($refund->submission_started_at?->lte(now()->subHours(StripeRecoveryGateway::RETRY_HOURS))) {
                 throw new DomainException('The refund needs reconciliation before it can be resubmitted.');
             }
 

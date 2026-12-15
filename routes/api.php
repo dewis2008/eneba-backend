@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\FinancialController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\RefundController;
 use App\Http\Controllers\Admin\SellerController;
@@ -87,6 +88,13 @@ Route::prefix('api')->group(function () {
                     Route::apiResource('sellers', SellerController::class)->except('update');
                     Route::patch('/sellers/{seller}', [SellerController::class, 'update']);
                 });
+
+            Route::prefix('admin/financial')->middleware('can:manage-finances')->group(function () {
+                Route::get('/payments/{payment}/ledger', [FinancialController::class, 'ledger'])->whereNumber('payment');
+                Route::post('/events/{event}/replay', [FinancialController::class, 'replay'])->whereNumber('event');
+                Route::get('/{record}', [FinancialController::class, 'index']);
+                Route::get('/{record}/{id}', [FinancialController::class, 'show'])->whereNumber('id');
+            });
 
             // Authorize seller offer management against the seller or the offer //
             Route::get('/sellers/{seller}/offers', [SellerOfferController::class, 'index'])->can('manageOffers', 'seller');

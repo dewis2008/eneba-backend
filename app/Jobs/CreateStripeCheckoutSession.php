@@ -5,7 +5,9 @@ namespace App\Jobs;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Services\StoreStripeCheckoutSession;
 use App\Services\StripeCheckoutGateway;
+use App\Services\StripeRecoveryGateway;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -32,17 +34,36 @@ class CreateStripeCheckoutSession implements ShouldBeUnique, ShouldQueue
         return [5, 15, 30, 60];
     }
 
-    public function handle(StripeCheckoutGateway $stripe): void
+    public function handle(StripeCheckoutGateway $stripe, StoreStripeCheckoutSession $sessions): void
     {
-        $payment = Payment::with('order')->findOrFail($this->paymentId);
+        $candidate = Payment::findOrFail($this->paymentId);
+        $payment = DB::transaction(function () use ($candidate): ?Payment {
+            $order = Order::lockForUpdate()->findOrFail($candidate->order_id);
+            $payment = Payment::lockForUpdate()->findOrFail($candidate->id);
 
-        if ($payment->status !== PaymentStatus::Pending) {
-            return;
-        }
+            if ($payment->status !== PaymentStatus::Pending || $payment->checkout_session_id !== null) {
+                return null;
+            }
 
-        if (! $payment->order->canAcceptPayment()) {
-            Payment::whereKey($payment->id)->where('status', PaymentStatus::Pending)->update(['status' => PaymentStatus::Expired]);
+            if (! $order->canAcceptPayment()) {
+                $payment->update(['status' => PaymentStatus::Expired]);
 
+                return null;
+            }
+
+            $started = $payment->checkout_submission_started_at ?? $payment->created_at;
+            if ($started->lte(now()->subHours(StripeRecoveryGateway::RETRY_HOURS))) {
+                return null;
+            }
+
+            if ($payment->checkout_submission_started_at === null) {
+                $payment->forceFill(['checkout_submission_started_at' => now()])->save();
+            }
+
+            return $payment->setRelation('order', $order);
+        }, attempts: 3);
+
+        if ($payment === null) {
             return;
         }
 
@@ -52,23 +73,6 @@ class CreateStripeCheckoutSession implements ShouldBeUnique, ShouldQueue
             throw new UnexpectedValueException('Stripe did not return a usable Checkout Session.');
         }
 
-        DB::transaction(function () use ($payment, $session): void {
-            $order = Order::lockForUpdate()->findOrFail($payment->order_id);
-            $payment = Payment::lockForUpdate()->findOrFail($payment->id);
-
-            $payment->checkout_session_id = $session->id;
-            $payment->checkout_url = $session->url;
-
-            if ($payment->status === PaymentStatus::Pending) {
-                $payment->status = $order->canAcceptPayment() ? PaymentStatus::Ready : PaymentStatus::Expired;
-            }
-
-            $payment->save();
-        }, attempts: 3);
-    }
-
-    public function failed(): void
-    {
-        Payment::whereKey($this->paymentId)->where('status', PaymentStatus::Pending)->update(['status' => PaymentStatus::Failed]);
+        $sessions->handle($payment, $session);
     }
 }
