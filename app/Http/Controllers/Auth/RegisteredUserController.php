@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -29,9 +28,8 @@ class RegisteredUserController
             ]);
         }
 
-        // Start the browser session and dispatch the registration event //
+        // Start the browser session //
         Auth::guard('web')->login($user);
-        event(new Registered($user));
 
         return response()->noContent(201);
     }

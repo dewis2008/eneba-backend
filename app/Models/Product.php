@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\CatalogFilters;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,10 +36,15 @@ class Product extends Model
         $query->where('platform', $platform);
     }
 
-    // Use the catalog's literal text search for product names and slugs //
     #[Scope]
-    protected function search(Builder $query, string $term): void
+    protected function withCatalogPrice(Builder $query, string $currency): void
     {
-        CatalogFilters::search($query, $term, 'name', 'slug');
+        $prices = Offer::query()->sellable()->where('currency', $currency)
+            ->selectRaw('product_id, min(price_minor) as price_minor')
+            ->groupBy('product_id');
+
+        $query->leftJoinSub($prices, 'catalog_prices', 'catalog_prices.product_id', '=', 'products.id')
+            ->select('products.*', 'catalog_prices.price_minor')
+            ->selectRaw('? as currency', [$currency]);
     }
 }

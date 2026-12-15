@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Eneba Buyer API",
-    "description": "Public catalog, account sessions, checkout reservations, and Stripe test-mode delivery. Run folders individually following postman/README.md.",
+    "description": "Public homepage and catalog plus a complete simulated purchase for a newly registered buyer. See postman/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -50,31 +50,6 @@
       "type": "string"
     },
     {
-      "key": "buyer_email",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "buyer_password",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "new_email",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "new_password",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "reset_token",
-      "value": "",
-      "type": "string"
-    },
-    {
       "key": "xsrf_token",
       "value": "",
       "type": "string"
@@ -110,17 +85,22 @@
       "type": "string"
     },
     {
-      "key": "checkout_url",
-      "value": "",
-      "type": "string"
-    },
-    {
       "key": "order_item_id",
       "value": "",
       "type": "string"
     },
     {
       "key": "product_key_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "demo_email",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "demo_password",
       "value": "",
       "type": "string"
     }
@@ -147,6 +127,72 @@
                   "if (pm.response.code === 200) {",
                   "  pm.test('Application is up', () => pm.expect(pm.response.json().status).to.eql('up'));",
                   "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read ordered homepage blocks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/homepage"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const blocks = pm.response.json().data;",
+                  "pm.test('Homepage includes products in its first block', () => pm.expect(blocks[0].products).to.be.a('array').that.is.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find a game with a transposed letter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/products?q=haeds"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Hades matches the typo', () => pm.expect(pm.response.json().data.map(game => game.slug)).to.include('hades'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sort and filter EUR game prices",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/products?sort=price_asc&currency=EUR&min_price_minor=500&max_price_minor=2500"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const prices = pm.response.json().data.map(game => game.price_minor);",
+                  "pm.test('Prices are in range and sorted', () => {",
+                  "  pm.expect(prices).to.not.be.empty;",
+                  "  pm.expect(prices.every(price => price >= 500 && price <= 2500)).to.be.true;",
+                  "  pm.expect(prices).to.eql([...prices].sort((a, b) => a - b));",
+                  "});"
                 ]
               }
             }
@@ -260,8 +306,8 @@
       ]
     },
     {
-      "name": "Buyer checkout smoke",
-      "description": "Use a verified test buyer with an empty cart. This folder stops after placing an order and works without Stripe credentials.",
+      "name": "Buyer purchase smoke",
+      "description": "Registers a new demo account and uses seeded inventory to exercise checkout and key delivery.",
       "item": [
         {
           "name": "Initialize CSRF cookie",
@@ -283,7 +329,7 @@
           ]
         },
         {
-          "name": "Sign in as the verified test buyer",
+          "name": "Register buyer",
           "request": {
             "method": "POST",
             "header": [
@@ -292,10 +338,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/login",
+            "url": "{{base_url}}/api/register",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": {{buyer_email_json}}, \"password\": {{buyer_password_json}}}",
+              "raw": "{\"name\": \"Demo Buyer\", \"email\": \"{{demo_email}}\", \"password\": \"{{demo_password}}\", \"password_confirmation\": \"{{demo_password}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -309,9 +355,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "for (const name of ['buyer_email', 'buyer_password', 'new_email', 'new_password', 'reset_token']) {",
-                  "  pm.variables.set(name + '_json', JSON.stringify(pm.variables.get(name) || ''));",
-                  "}"
+                  "pm.collectionVariables.set('demo_email', 'demo-' + pm.variables.replaceIn('{{$guid}}') + '@example.test');",
+                  "pm.collectionVariables.set('demo_password', pm.variables.replaceIn('Demo-{{$guid}}'));"
                 ]
               }
             },
@@ -320,7 +365,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
                 ]
               }
             }
@@ -341,7 +386,7 @@
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
-                  "  pm.test('Session belongs to the test buyer', () => pm.expect(pm.response.json().email).to.eql(pm.variables.get('buyer_email')));",
+                  "  pm.test('Session belongs to the test buyer', () => pm.expect(pm.response.json().email).to.eql(pm.variables.get('demo_email')));",
                   "}"
                 ]
               }
@@ -600,15 +645,9 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "Stripe Checkout and delivery",
-      "description": "Send these requests individually. Pay from the Checkout URL in a browser before looking up or revealing purchased keys.",
-      "item": [
+        },
         {
-          "name": "Start Stripe Checkout",
+          "name": "Pay for the order",
           "request": {
             "method": "POST",
             "header": [],
@@ -620,17 +659,41 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
-                  "if (pm.response.code === 202) {",
-                  "  pm.collectionVariables.set('payment_id', pm.response.json().data.id);",
-                  "}"
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const payment = pm.response.json().data;",
+                  "pm.test('Simulated payment is paid', () => {",
+                  "  pm.expect(payment.provider).to.eql('simulated');",
+                  "  pm.expect(payment.status).to.eql('paid');",
+                  "  pm.expect(payment.checkout_url).to.be.null;",
+                  "});",
+                  "pm.collectionVariables.set('payment_id', payment.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Poll the payment",
+          "name": "Retry payment and check the same receipt",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/orders/{{order_id}}/payments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Retry returns the same payment', () => pm.expect(pm.response.json().data.id).to.eql(Number(pm.collectionVariables.get('payment_id'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read the payment receipt",
           "request": {
             "method": "GET",
             "header": [],
@@ -643,9 +706,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) {",
-                  "  pm.collectionVariables.set('checkout_url', pm.response.json().data.checkout_url || '');",
-                  "}"
+                  "pm.test('Stored payment is paid', () => pm.expect(pm.response.json().data.status).to.eql('paid'));"
                 ]
               }
             }
@@ -700,146 +761,6 @@
           ]
         },
         {
-          "name": "Reject unsigned Stripe event",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/api/webhooks/stripe",
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Account workflows",
-      "description": "Use a fresh email for registration. Open signed links in Mailpit and enter the reset token before sending the password reset request.",
-      "item": [
-        {
-          "name": "Initialize CSRF cookie",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/sanctum/csrf-cookie"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Register buyer",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/api/register",
-            "body": {
-              "mode": "raw",
-              "raw": "{\"name\": \"Demo Buyer\", \"email\": {{new_email_json}}, \"password\": {{new_password_json}}, \"password_confirmation\": {{new_password_json}}}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "for (const name of ['buyer_email', 'buyer_password', 'new_email', 'new_password', 'reset_token']) {",
-                  "  pm.variables.set(name + '_json', JSON.stringify(pm.variables.get(name) || ''));",
-                  "}"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Read unverified notice",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/api/email/verify"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Resend email verification",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": "{{base_url}}/api/email/verification-notification"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Sign out buyer",
           "request": {
             "method": "POST",
@@ -878,7 +799,7 @@
           ]
         },
         {
-          "name": "Request password reset",
+          "name": "Sign in with the new account",
           "request": {
             "method": "POST",
             "header": [
@@ -887,10 +808,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{base_url}}/api/forgot-password",
+            "url": "{{base_url}}/api/login",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": {{new_email_json}}}",
+              "raw": "{\"email\": \"{{demo_email}}\", \"password\": \"{{demo_password}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -900,60 +821,24 @@
           },
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "for (const name of ['buyer_email', 'buyer_password', 'new_email', 'new_password', 'reset_token']) {",
-                  "  pm.variables.set(name + '_json', JSON.stringify(pm.variables.get(name) || ''));",
-                  "}"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));"
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Reset password",
+          "name": "Sign out buyer",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{base_url}}/api/reset-password",
-            "body": {
-              "mode": "raw",
-              "raw": "{\"email\": {{new_email_json}}, \"token\": {{reset_token_json}}, \"password\": {{new_password_json}}, \"password_confirmation\": {{new_password_json}}}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
+            "header": [],
+            "url": "{{base_url}}/api/logout"
           },
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "for (const name of ['buyer_email', 'buyer_password', 'new_email', 'new_password', 'reset_token']) {",
-                  "  pm.variables.set(name + '_json', JSON.stringify(pm.variables.get(name) || ''));",
-                  "}"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {

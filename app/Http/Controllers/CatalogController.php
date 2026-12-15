@@ -7,40 +7,45 @@ use App\Http\Requests\ListCatalogProductsRequest;
 use App\Http\Resources\ProductResource;
 use App\Http\Resources\PublicOfferResource;
 use App\Models\Product;
+use App\Support\ProductSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class CatalogController
 {
-    public function index(ListCatalogProductsRequest $request): AnonymousResourceCollection
+    public function index(ListCatalogProductsRequest $request, ProductSearch $search): AnonymousResourceCollection
     {
-        // Get validated filters //
         $filters = $request->validated();
+        $products = Product::query()->active()->withCatalogPrice($filters['currency'] ?? 'EUR');
 
-        // Start with products visible in the public catalog //
-        $products = Product::query()->active();
-
-        // Apply the platform, region, and edition filters //
-        if (isset($filters['platform'])) {
-            $products->onPlatform($filters['platform']);
-        }
-
-        foreach (['region', 'edition'] as $field) {
+        foreach (['platform', 'region', 'edition'] as $field) {
             if (isset($filters[$field])) {
-                $products->where($field, $filters[$field]);
+                $products->where("products.{$field}", $filters[$field]);
             }
         }
 
-        // Search product names and slugs //
-        if (isset($filters['q'])) {
-            $products->search($filters['q']);
+        if (isset($filters['min_price_minor'])) {
+            $products->where('catalog_prices.price_minor', '>=', $filters['min_price_minor']);
         }
 
-        // Keep the filters in pagination links and use the ID to break name ties //
+        if (isset($filters['max_price_minor'])) {
+            $products->where('catalog_prices.price_minor', '<=', $filters['max_price_minor']);
+        }
+
+        if (isset($filters['q'])) {
+            $search->apply($products, $filters['q']);
+        }
+
+        [$field, $direction] = explode('_', $filters['sort'] ?? 'name_asc');
+        if ($field === 'price') {
+            $products->orderByRaw('catalog_prices.price_minor is null')
+                ->orderBy('catalog_prices.price_minor', $direction);
+        }
+
         return ProductResource::collection(
             $products
-                ->orderBy('name')
-                ->orderBy('id')
+                ->orderBy('products.name', $field === 'name' ? $direction : 'asc')
+                ->orderBy('products.id')
                 ->paginate((int) ($filters['per_page'] ?? 20))
                 ->appends($filters)
         );

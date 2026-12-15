@@ -3,13 +3,13 @@ info:
   title: 'Eneba Marketplace API'
   version: 0.1.0
   description: |-
-    Public game catalog, buyer accounts, checkout, Stripe test payments, and digital key delivery.
+    Public game catalog, buyer accounts, checkout, simulated payments, and digital key delivery.
 
     Browser clients send Accept: application/json. Fetch GET /sanctum/csrf-cookie before signing in. Include credentials on cross-origin requests and send the URL-decoded XSRF-TOKEN cookie as X-XSRF-TOKEN on writes. Use the same hostname for the API and frontend locally. Sanctum uses the browser Origin or Referer to identify stateful first-party requests.
 
-    The checkout sequence is cart, quote, order, payment, and key reveal. A quote lasts ten minutes and pending orders reserve stock for 15 minutes. A verified Stripe event confirms fulfillment. Monetary values use integer minor units with a separate currency field.
+    The checkout sequence is cart, quote, order, payment, and key reveal. A quote lasts ten minutes and pending orders reserve stock for 15 minutes. The simulated payment confirms and fulfills the order in one request. Monetary values use integer minor units with a separate currency field.
 
-    See the [repository README](../README.md) for Sail setup, Stripe event subscriptions, workers, and scheduled recovery.
+    See the [repository README](../README.md) for Sail setup, the reservation scheduler, and frontend integration.
 servers:
   - url: 'http://localhost:8000'
     description: 'Laravel Sail development API'
@@ -78,73 +78,6 @@ paths:
             text/html:
               schema:
                 type: string
-  /api/email/verification-notification:
-    post:
-      tags: [Accounts]
-      operationId: resendEmailVerification
-      summary: 'Request another verification email.'
-      parameters:
-        - $ref: '#/components/parameters/Csrf'
-      responses:
-        '204':
-          description: 'The notification is queued for an unverified account. Verified accounts receive the same response.'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '419':
-          $ref: '#/components/responses/CsrfMismatch'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /api/email/verify:
-    get:
-      tags: [Accounts]
-      operationId: showEmailVerificationNotice
-      summary: 'Read the email verification notice.'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          description: 'The email address is not verified.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-  /api/forgot-password:
-    post:
-      tags: [Accounts]
-      operationId: requestPasswordReset
-      summary: 'Request a password reset email.'
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/Csrf'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email:
-                  type: string
-                  format: email
-                  maxLength: 255
-                  examples:
-                    - buyer@example.test
-            example:
-              email: buyer@example.test
-      responses:
-        '202':
-          description: 'The same response is returned for known and unknown accounts.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-        '419':
-          $ref: '#/components/responses/CsrfMismatch'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
   /api/login:
     post:
       tags: [Accounts]
@@ -200,7 +133,7 @@ paths:
       summary: 'Read account details for the current browser session.'
       responses:
         '200':
-          description: 'Account details and role flags.'
+          description: 'Account details.'
           content:
             application/json:
               schema:
@@ -228,7 +161,7 @@ paths:
               password_confirmation: example-password
       responses:
         '201':
-          description: 'Session started and verification email queued.'
+          description: 'Session started.'
         '302':
           description: 'An existing signed-in session is redirected.'
           headers:
@@ -237,34 +170,6 @@ paths:
               schema:
                 type: string
                 format: uri
-        '419':
-          $ref: '#/components/responses/CsrfMismatch'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /api/reset-password:
-    post:
-      tags: [Accounts]
-      operationId: resetPassword
-      summary: 'Set a new password with a valid reset token.'
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/Csrf'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ResetPasswordRequest'
-            example:
-              email: buyer@example.test
-              password: example-password
-              token: token-from-reset-link
-              password_confirmation: example-password
-      responses:
-        '204':
-          description: 'Password reset.'
         '419':
           $ref: '#/components/responses/CsrfMismatch'
         '422':
@@ -285,65 +190,6 @@ paths:
                 $ref: '#/components/schemas/AuthenticatedUser'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-  '/email/verify/{id}/{hash}':
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 1
-      - name: hash
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[a-f0-9]{40}$'
-    get:
-      tags: [Accounts]
-      operationId: verifyEmail
-      summary: 'Verify the email address from a signed link.'
-      security: []
-      parameters:
-        - name: expires
-          in: query
-          required: true
-          description: 'Link expiration as a Unix timestamp.'
-          schema:
-            type: integer
-            minimum: 0
-        - name: signature
-          in: query
-          required: true
-          description: 'Use the signature from the original email link.'
-          schema:
-            type: string
-            pattern: '^[a-f0-9]{64}$'
-      responses:
-        '200':
-          description: 'The email is verified. Returned when the request expects JSON.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-        '302':
-          description: 'Browser redirect to the frontend verification page.'
-          headers:
-            Location:
-              description: 'The frontend email verification page.'
-              schema:
-                type: string
-                format: uri
-            Referrer-Policy:
-              schema:
-                type: string
-                enum: [no-referrer]
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
   /sanctum/csrf-cookie:
     get:
       tags: [Accounts]
@@ -358,11 +204,31 @@ paths:
               schema:
                 type: string
               description: 'Session cookie and XSRF-TOKEN cookie are emitted as separate Set-Cookie headers.'
+  /api/homepage:
+    get:
+      tags: [Catalog]
+      operationId: showHomepage
+      summary: 'Read the configured homepage blocks in display order.'
+      security: []
+      responses:
+        '200':
+          description: 'Ordered blocks with active products in the configured order.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HomepageBlock'
   /api/products:
     get:
       tags: [Catalog]
       operationId: listCatalogProducts
       summary: 'Browse active products.'
+      description: 'Search matches names and slugs case-insensitively. Exact and partial results precede one-edit typo matches, then the selected sort applies. Price is the cheapest sellable offer in the selected currency. Products without a price sort last and are excluded by price bounds.'
       security: []
       parameters:
         - $ref: '#/components/parameters/Search'
@@ -386,6 +252,30 @@ paths:
             type: string
             minLength: 1
             maxLength: 100
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [name_asc, name_desc, price_asc, price_desc]
+            default: name_asc
+        - name: currency
+          in: query
+          schema:
+            type: string
+            pattern: '^[A-Z]{3}$'
+            default: EUR
+        - name: min_price_minor
+          in: query
+          description: 'Inclusive minimum for the cheapest sellable offer.'
+          schema:
+            type: integer
+            minimum: 0
+        - name: max_price_minor
+          in: query
+          description: 'Inclusive maximum for the cheapest sellable offer. Must be at least the minimum if supplied together.'
+          schema:
+            type: integer
+            minimum: 0
       responses:
         '200':
           description: 'Paginated public product catalog.'
@@ -506,8 +396,8 @@ paths:
     get:
       tags: ['Cart and checkout']
       operationId: showCart
-      summary: "Read the verified buyer's cart."
-      description: 'Requires a verified account.'
+      summary: "Read the buyer's cart."
+      description: 'Requires a signed-in buyer.'
       responses:
         '200':
           description: 'The cart and its items. The cart ID is null before an item is added.'
@@ -525,14 +415,12 @@ paths:
                   items: []
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /api/cart/items:
     post:
       tags: ['Cart and checkout']
       operationId: putCartItem
       summary: "Set the quantity of a sellable offer in the buyer's cart."
-      description: 'Requires a verified account.'
+      description: 'Requires a signed-in buyer.'
       parameters:
         - $ref: '#/components/parameters/Csrf'
       requestBody:
@@ -566,8 +454,6 @@ paths:
                     $ref: '#/components/schemas/Cart'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           description: 'The offer is unavailable.'
           content:
@@ -596,7 +482,7 @@ paths:
       tags: ['Cart and checkout']
       operationId: updateCartItem
       summary: "Change the quantity of an item in the buyer's cart."
-      description: 'Requires a verified account.'
+      description: 'Requires a signed-in buyer.'
       parameters:
         - $ref: '#/components/parameters/Csrf'
       requestBody:
@@ -626,8 +512,6 @@ paths:
                     $ref: '#/components/schemas/Cart'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           description: "The item does not exist in the buyer's cart."
           content:
@@ -642,7 +526,7 @@ paths:
       tags: ['Cart and checkout']
       operationId: removeCartItem
       summary: "Remove an item from the buyer's cart."
-      description: 'Requires a verified account.'
+      description: 'Requires a signed-in buyer.'
       parameters:
         - $ref: '#/components/parameters/Csrf'
       responses:
@@ -650,8 +534,6 @@ paths:
           description: 'Item removed.'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           description: "The item does not exist in the buyer's cart."
           content:
@@ -672,7 +554,7 @@ paths:
       tags: ['Cart and checkout']
       operationId: showCartRecord
       summary: 'Read a cart record as its owner.'
-      description: 'Requires a verified account.'
+      description: 'Requires a signed-in buyer.'
       responses:
         '200':
           description: 'The requested record.'
@@ -682,16 +564,14 @@ paths:
                 $ref: '#/components/schemas/CartRecord'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   /api/checkout/quote:
     post:
       tags: ['Cart and checkout']
       operationId: quoteCheckout
-      summary: "Quote the verified buyer's entire cart for ten minutes."
-      description: 'Requires a verified account.'
+      summary: "Quote the buyer's entire cart for ten minutes."
+      description: 'Requires a signed-in buyer.'
       parameters:
         - $ref: '#/components/parameters/Csrf'
       responses:
@@ -719,8 +599,6 @@ paths:
                       available_stock: 4
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '409':
           description: 'The cart is empty, mixes currencies, or contains an unavailable item or insufficient stock.'
           content:
@@ -733,8 +611,8 @@ paths:
     get:
       tags: ['Cart and checkout']
       operationId: listBuyerOrders
-      summary: "List the verified buyer's orders."
-      description: 'Requires a verified account.'
+      summary: "List the buyer's orders."
+      description: 'Requires a signed-in buyer.'
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -757,15 +635,13 @@ paths:
                     $ref: '#/components/schemas/PaginationMeta'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     post:
       tags: ['Cart and checkout']
       operationId: createOrder
-      summary: 'Reserve stock and place a pending order for the verified buyer.'
-      description: 'Requires a verified account.'
+      summary: 'Reserve stock and place a pending order for the buyer.'
+      description: 'Requires a signed-in buyer.'
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/Csrf'
@@ -796,8 +672,6 @@ paths:
                     $ref: '#/components/schemas/BuyerOrder'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '409':
           description: 'The cart, price, or stock changed, the quote expired, or the idempotency key was used for a different quote.'
           content:
@@ -824,7 +698,7 @@ paths:
       tags: ['Order delivery']
       operationId: showOrderRecord
       summary: 'Read an order record as its owner.'
-      description: 'Requires a verified account.'
+      description: 'Requires a signed-in buyer.'
       responses:
         '200':
           description: 'The requested record.'
@@ -834,8 +708,6 @@ paths:
                 $ref: '#/components/schemas/OrderRecord'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   '/api/orders/{order}/items/{item}/keys/{key}/reveal':
@@ -862,7 +734,7 @@ paths:
       tags: ['Order delivery']
       operationId: revealOrderKey
       summary: 'Reveal a sold key from a fulfilled order owned by the buyer.'
-      description: 'Requires the verified buyer who owns the order.'
+      description: 'Requires the buyer who owns the order.'
       parameters:
         - $ref: '#/components/parameters/Csrf'
       responses:
@@ -890,8 +762,6 @@ paths:
                         format: date-time
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           description: 'The buyer does not own the order, the item does not belong to it, or the key does not belong to the item.'
           content:
@@ -916,14 +786,14 @@ paths:
           minimum: 1
     post:
       tags: [Payments]
-      operationId: startStripeCheckout
-      summary: "Queue a Stripe Checkout Session for the buyer's pending order."
-      description: 'Requires the verified buyer who owns the order.'
+      operationId: simulateOrderPayment
+      summary: "Simulate payment and fulfill the buyer's order."
+      description: 'Requires the buyer who owns the order.'
       parameters:
         - $ref: '#/components/parameters/Csrf'
       responses:
-        '202':
-          description: 'The payment attempt was accepted. Poll its status to obtain the Checkout URL.'
+        '200':
+          description: 'Payment completed and keys assigned, or the existing confirmed payment on retry.'
           content:
             application/json:
               schema:
@@ -934,8 +804,6 @@ paths:
                     $ref: '#/components/schemas/Payment'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           description: 'Order is unavailable to this buyer.'
           content:
@@ -943,19 +811,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Message'
         '409':
-          description: "The order no longer accepts payment or its total is outside Stripe's payment range."
+          description: "The reservation expired or the order cannot be fulfilled."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Message'
         '419':
           $ref: '#/components/responses/CsrfMismatch'
-        '503':
-          description: 'Stripe Checkout is unavailable.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
   '/api/orders/{order}/payments/{payment}':
     parameters:
       - name: order
@@ -972,12 +834,12 @@ paths:
           minimum: 1
     get:
       tags: [Payments]
-      operationId: showStripePayment
+      operationId: showOrderPayment
       summary: "Read the status of the buyer's payment attempt."
-      description: 'Requires the verified buyer who owns the order.'
+      description: 'Requires the buyer who owns the order.'
       responses:
         '200':
-          description: 'Payment status and, while the order accepts payment and the Checkout session can be used or retried, a Checkout URL.'
+          description: 'Stored payment and its status.'
           content:
             application/json:
               schema:
@@ -990,80 +852,16 @@ paths:
                 data:
                   id: 72
                   order_id: 31
-                  provider: stripe
+                  provider: simulated
                   amount_minor: 1999
                   currency: EUR
-                  status: ready
-                  checkout_url: 'https://checkout.stripe.com/example'
-                  paid_at: null
+                  status: paid
+                  checkout_url: null
+                  paid_at: '2026-01-01T10:05:00Z'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           description: "The payment is unavailable under this buyer's order."
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-  /api/webhooks/stripe:
-    post:
-      tags: [Payments]
-      operationId: receiveStripeWebhook
-      summary: 'Receive a signed Stripe platform event.'
-      description: 'Send the original JSON body and Stripe-Signature header. Uses Stripe test mode. Verified payment_intent.succeeded and payment_intent.payment_failed events are stored and processed asynchronously.'
-      security: []
-      parameters:
-        - name: Stripe-Signature
-          in: header
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [id, object, type, livemode]
-              properties:
-                id:
-                  type: string
-                  pattern: ^evt_
-                object:
-                  type: string
-                  enum: [event]
-                type:
-                  type: string
-                  minLength: 1
-                  maxLength: 100
-                livemode:
-                  type: boolean
-                  const: false
-                data:
-                  type: object
-                  required: [object]
-                  properties:
-                    object:
-                      type: object
-                      additionalProperties: true
-      responses:
-        '204':
-          description: 'The event was accepted. Supported events are deduplicated by their Stripe event ID.'
-        '400':
-          description: 'The signature, event format, or Stripe mode was invalid.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-        '413':
-          description: 'The event is larger than 1 MiB.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-        '503':
-          description: 'Stripe webhooks are unavailable.'
           content:
             application/json:
               schema:
@@ -1119,12 +917,6 @@ components:
   responses:
     Unauthenticated:
       description: 'A valid session is required.'
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Message'
-    Forbidden:
-      description: 'The account lacks the required permission or email verification.'
       content:
         application/json:
           schema:
@@ -1238,7 +1030,7 @@ components:
                 type: boolean
     Account:
       type: object
-      required: [id, name, email, email_verified_at]
+      required: [id, name, email]
       properties:
         id:
           type: integer
@@ -1251,12 +1043,9 @@ components:
           maxLength: 255
           examples:
             - buyer@example.test
-        email_verified_at:
-          type: [string, 'null']
-          format: date-time
     AuthenticatedUser:
       type: object
-      required: [id, name, email, email_verified_at, created_at, updated_at]
+      required: [id, name, email, created_at, updated_at]
       properties:
         id:
           type: integer
@@ -1269,9 +1058,6 @@ components:
           maxLength: 255
           examples:
             - buyer@example.test
-        email_verified_at:
-          type: [string, 'null']
-          format: date-time
         created_at:
           type: string
           format: date-time
@@ -1318,31 +1104,6 @@ components:
           type: string
           format: password
           minLength: 1
-    ResetPasswordRequest:
-      type: object
-      required: [email, token, password, password_confirmation]
-      properties:
-        email:
-          type: string
-          format: email
-          maxLength: 255
-          examples:
-            - buyer@example.test
-        token:
-          type: string
-          minLength: 1
-        password:
-          type: string
-          format: password
-          minLength: 8
-          maxLength: 72
-          description: 'At least 8 characters and at most 72 bytes. Null bytes are prohibited.'
-        password_confirmation:
-          type: string
-          format: password
-          minLength: 8
-          maxLength: 72
-          description: 'At least 8 characters and at most 72 bytes. Null bytes are prohibited.'
     Product:
       type: object
       required: [id, name, slug, description, platform, region, edition, image_url, is_active]
@@ -1381,6 +1142,34 @@ components:
           pattern: '^https?://'
         is_active:
           type: boolean
+        price_minor:
+          description: 'Cheapest sellable offer, included on catalog lists and homepage products.'
+          type: [integer, 'null']
+          minimum: 0
+        currency:
+          description: 'Currency used for the displayed price, included with price_minor.'
+          type: string
+          pattern: '^[A-Z]{3}$'
+    HomepageBlock:
+      type: object
+      required: [id, slug, title, description, position, products]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        position:
+          type: integer
+          minimum: 0
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
     PublicOffer:
       type: object
       required: [id, price_minor, currency, seller]
@@ -1580,7 +1369,8 @@ components:
           minimum: 1
         provider:
           type: string
-          enum: [stripe]
+          description: 'New payments use simulated. Historical payment records retain their original provider.'
+          enum: [simulated, stripe]
         amount_minor:
           type: integer
           minimum: 0
@@ -1594,8 +1384,8 @@ components:
           type: string
           enum: [pending, ready, failed, expired, paid, review]
         checkout_url:
-          type: [string, 'null']
-          format: uri
+          description: 'Retained for client compatibility.'
+          type: 'null'
         paid_at:
           type: [string, 'null']
           format: date-time

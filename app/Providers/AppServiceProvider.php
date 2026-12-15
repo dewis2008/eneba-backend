@@ -2,12 +2,9 @@
 
 namespace App\Providers;
 
-use App\Models\User;
 use Closure;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -17,16 +14,6 @@ class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        // Send the reset link to the frontend with the token and email //
-        ResetPassword::createUrlUsing(function (User $user, string $token): string {
-            $query = http_build_query([
-                'token' => $token,
-                'email' => $user->getEmailForPasswordReset(),
-            ], encoding_type: PHP_QUERY_RFC3986);
-
-            return rtrim(Config::string('app.frontend_url'), '/').'/reset-password?'.$query;
-        });
-
         // Limit login attempts by IP and by normalized account within that IP //
         RateLimiter::for('login', function (Request $request): array {
             $email = $request->input('email');

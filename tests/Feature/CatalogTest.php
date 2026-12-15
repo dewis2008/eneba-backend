@@ -40,6 +40,57 @@ class CatalogTest extends TestCase
         $this->getJson('/api/products?q=%25')->assertOk()->assertJsonPath('meta.total', 0);
     }
 
+    public function test_sorting_and_price_bounds_use_the_cheapest_sellable_offer_before_pagination(): void
+    {
+        $alpha = $this->createProduct('alpha');
+        $beta = $this->createProduct('beta');
+        $gamma = $this->createProduct('gamma');
+        $seller = $this->createSeller('seller');
+        $inactive = $this->createSeller('inactive', ['status' => 'suspended']);
+        $other = $this->createSeller('other');
+
+        $this->addKey($this->createOffer($alpha, $seller, ['price_minor' => 1400]));
+        $this->addKey($this->createOffer($alpha, $other, ['price_minor' => 1900]));
+        $this->addKey($this->createOffer($alpha, $inactive, ['price_minor' => 100]));
+        $this->createOffer($alpha, $other, ['price_minor' => 50]);
+        $this->addKey($this->createOffer($alpha, $other, ['price_minor' => 99, 'status' => 'paused']));
+        $this->addKey($this->createOffer($alpha, $seller, ['price_minor' => 400, 'currency' => 'USD']));
+        $this->addKey($this->createOffer($beta, $seller, ['price_minor' => 1000]));
+        $this->addKey($this->createOffer($gamma, $seller, ['price_minor' => 2200]));
+
+        $this->getJson('/api/products?sort=price_asc&per_page=1')
+            ->assertOk()->assertJsonPath('data.0.slug', 'beta')->assertJsonPath('meta.total', 3);
+        $this->getJson('/api/products?sort=price_desc&per_page=1&page=2')
+            ->assertOk()->assertJsonPath('data.0.slug', 'alpha')->assertJsonPath('data.0.price_minor', 1400);
+        $this->getJson('/api/products?sort=name_desc')
+            ->assertOk()->assertJsonPath('data.0.slug', 'gamma');
+        $this->getJson('/api/products?min_price_minor=1500&max_price_minor=2400')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.slug', 'gamma');
+        $this->getJson('/api/products?currency=USD&max_price_minor=450')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.price_minor', 400)
+            ->assertJsonPath('data.0.currency', 'USD');
+        $this->getJson('/api/products?sort=unknown&min_price_minor=500&max_price_minor=100')
+            ->assertUnprocessable()->assertJsonValidationErrors(['sort', 'max_price_minor']);
+    }
+
+    public function test_search_ranks_literal_matches_and_handles_missing_and_swapped_letters(): void
+    {
+        $this->createProduct('halo', ['name' => 'Halo']);
+        $this->createProduct('hades', ['name' => 'Hades']);
+        $this->createProduct('hads-deluxe', ['name' => 'Hads Deluxe']);
+        $this->createProduct('hads', ['name' => 'Hads']);
+
+        $this->getJson('/api/products?q=HADS&sort=name_desc&per_page=1')
+            ->assertOk()->assertJsonPath('data.0.slug', 'hads')->assertJsonPath('meta.total', 3);
+        $this->getJson('/api/products?q=hads&sort=name_desc&page=2&per_page=1')
+            ->assertOk()->assertJsonPath('data.0.slug', 'hads-deluxe');
+        $this->getJson('/api/products?q=hads&sort=name_desc&page=3&per_page=1')
+            ->assertOk()->assertJsonPath('data.0.slug', 'hades');
+        $this->createProduct('celeste', ['name' => 'Celeste']);
+        $this->getJson('/api/products?q=celsete')
+            ->assertOk()->assertJsonPath('data.0.slug', 'celeste')->assertJsonCount(1, 'data');
+    }
+
     public function test_guests_can_read_active_products_and_receive_404_for_inactive_or_unknown_slugs(): void
     {
         // Set up public and hidden product slugs for unauthenticated reads //

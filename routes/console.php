@@ -1,7 +1,5 @@
 <?php
 
-use App\Jobs\CloseStripeCheckoutSessions;
-use App\Jobs\ReconcileStalledProviderOperations;
 use App\Jobs\ReleaseExpiredReservations;
 use App\Models\Order;
 use App\Services\FulfillOrder;
@@ -13,5 +11,3 @@ Artisan::command('orders:fulfill-confirmed', function (FulfillOrder $fulfillment
 })->purpose('Deliver keys for previously confirmed buyer orders');
 
 Schedule::job(new ReleaseExpiredReservations)->everyMinute();
-Schedule::job(new CloseStripeCheckoutSessions)->everyMinute();
-Schedule::job(new ReconcileStalledProviderOperations)->everyFiveMinutes();

@@ -3,17 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
+use Tests\Fixtures\CatalogRecords;
 use Tests\TestCase;
 
 class BrowserSessionTest extends TestCase
 {
-    use LazilyRefreshDatabase;
+    use CatalogRecords, LazilyRefreshDatabase;
 
     private const API = 'http://localhost:8000';
 
@@ -73,35 +73,50 @@ class BrowserSessionTest extends TestCase
         $this->browserRequest($cookies, 'GET', '/api/carts/'.$cartId)->assertUnauthorized();
     }
 
-    public function test_password_reset_invalidates_an_existing_browser_session(): void
+    public function test_a_new_buyer_can_register_pay_and_reveal_a_key_using_the_browser_session(): void
     {
-        // Open a session before resetting the password so the old cookies can be checked afterward //
-        Notification::fake();
-        $user = User::factory()->create(['password' => 'original-password']);
-        $cartId = $this->createCart($user);
-        $existingSession = [];
-        $resetSession = [];
+        $product = $this->createProduct('demo-game');
+        $offer = $this->createOffer($product, $this->createSeller('demo-seller'));
+        $key = $this->addKey($offer, ['encrypted_key' => Crypt::encryptString('DEMO-KEY-1')]);
+        $cookies = [];
+        $this->browserRequest($cookies, 'GET', '/sanctum/csrf-cookie')->assertNoContent();
+        $this->browserRequest($cookies, 'POST', '/api/register', [
+            'name' => 'Demo Buyer',
+            'email' => 'demo-buyer@example.test',
+            'password' => 'simple-password',
+            'password_confirmation' => 'simple-password',
+        ])->assertCreated();
 
-        $this->browserRequest($existingSession, 'GET', '/sanctum/csrf-cookie')->assertNoContent();
-        $this->browserRequest($existingSession, 'POST', '/api/login', [
-            'email' => $user->email,
-            'password' => 'original-password',
-        ])->assertNoContent();
-        $this->browserRequest($existingSession, 'GET', '/api/carts/'.$cartId)->assertOk();
+        $this->browserRequest($cookies, 'POST', '/api/cart/items', [
+            'offer_id' => $offer,
+            'quantity' => 1,
+        ])->assertOk();
+        $quote = $this->browserRequest($cookies, 'POST', '/api/checkout/quote', [])->assertOk()->json('data.quote_token');
+        $order = $this->browserRequest($cookies, 'POST', '/api/orders', [
+            'quote_token' => $quote,
+        ], headers: ['HTTP_IDEMPOTENCY_KEY' => 'demo-order'])->assertCreated()->json('data.id');
+        $path = "/api/orders/{$order}/payments";
 
-        $this->browserRequest($resetSession, 'GET', '/sanctum/csrf-cookie')->assertNoContent();
-        $this->browserRequest($resetSession, 'POST', '/api/forgot-password', [
-            'email' => $user->email,
-        ])->assertAccepted();
-        $notification = Notification::sent($user, ResetPassword::class)->sole();
-        $this->browserRequest($resetSession, 'POST', '/api/reset-password', [
-            'email' => $user->email,
-            'token' => $notification->token,
-            'password' => 'replacement-password',
-            'password_confirmation' => 'replacement-password',
-        ])->assertNoContent();
+        $this->browserRequest($cookies, 'POST', $path, [], sendCsrfToken: false)->assertStatus(419);
+        $payment = $this->browserRequest($cookies, 'POST', $path, [])->assertOk()
+            ->assertJsonPath('data.provider', 'simulated')
+            ->assertJsonPath('data.status', 'paid')
+            ->assertJsonPath('data.amount_minor', 1000)
+            ->assertJsonPath('data.checkout_url', null)
+            ->json();
+        $this->browserRequest($cookies, 'POST', $path, [])->assertOk()->assertExactJson($payment);
+        $this->browserRequest($cookies, 'GET', $path.'/'.$payment['data']['id'])->assertOk()->assertExactJson($payment);
 
-        $this->browserRequest($existingSession, 'GET', '/api/carts/'.$cartId)->assertUnauthorized();
+        $history = $this->browserRequest($cookies, 'GET', '/api/orders')->assertOk()
+            ->assertJsonPath('data.0.status', 'fulfilled')
+            ->assertDontSee('DEMO-KEY-1')
+            ->json('data.0.seller_orders.0.items.0');
+        $this->assertSame($key, $history['keys'][0]['id']);
+        $this->browserRequest($cookies, 'POST', "/api/orders/{$order}/items/{$history['id']}/keys/{$key}/reveal", [])
+            ->assertOk()->assertJsonPath('data.key', 'DEMO-KEY-1');
+
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseHas('product_keys', ['id' => $key, 'status' => 'sold', 'order_item_id' => $history['id']]);
     }
 
     private function createCart(User $user): int
