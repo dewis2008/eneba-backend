@@ -19,6 +19,7 @@ class CloseStripeCheckoutSessions implements ShouldBeUnique, ShouldQueue
 
     public function handle(StripeCheckoutGateway $stripe): void
     {
+        // Find Stripe sessions whose orders can no longer accept payment //
         Payment::where('provider', Payment::STRIPE)->whereNotNull('checkout_session_id')->whereNull('checkout_closed_at')
             ->whereHas('order', fn ($order) => $order->where(fn ($closed) => $closed
                 ->where('status', '!=', Order::PENDING)->orWhere('expires_at', '<=', now())))
@@ -31,6 +32,7 @@ class CloseStripeCheckoutSessions implements ShouldBeUnique, ShouldQueue
                     return;
                 }
 
+                // Record the closure without replacing a status set by a concurrent capture //
                 Payment::whereKey($payment->id)->update(['checkout_closed_at' => now()]);
                 Payment::whereKey($payment->id)->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Ready])
                     ->update(['status' => PaymentStatus::Expired]);

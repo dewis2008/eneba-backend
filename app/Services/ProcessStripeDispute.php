@@ -15,6 +15,7 @@ class ProcessStripeDispute
 
     public function handle(int $eventId): void
     {
+        // Lock the stored event and associate the dispute with the matching Stripe payment intent //
         DB::transaction(function () use ($eventId): void {
             $event = PaymentEvent::lockForUpdate()->findOrFail($eventId);
 

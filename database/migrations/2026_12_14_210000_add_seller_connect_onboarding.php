@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Remember the original Stripe account creation key and when onboarding began //
         Schema::table('sellers', function (Blueprint $table) {
             $table->uuid('connect_request_key')->nullable()->unique();
             $table->dateTime('connect_started_at')->nullable();

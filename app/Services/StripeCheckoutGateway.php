@@ -13,6 +13,7 @@ class StripeCheckoutGateway
 {
     public function create(Order $order, Payment $payment): Session
     {
+        // Create the Stripe session with matching order and attempt references on the payment intent //
         $frontend = rtrim(Config::string('app.frontend_url'), '/');
         $returnUrl = $frontend."/orders/{$order->id}?payment={$payment->id}";
         $metadata = ['payment_ref' => $payment->request_key, 'order_id' => (string) $order->id];
@@ -39,6 +40,7 @@ class StripeCheckoutGateway
 
     public function close(string $sessionId): void
     {
+        // Treat a session that already closed during the request as complete //
         $sessions = $this->client()->checkout->sessions;
 
         if ($sessions->retrieve($sessionId)->status !== 'open') {

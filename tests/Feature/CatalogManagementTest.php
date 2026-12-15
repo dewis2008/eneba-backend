@@ -14,6 +14,7 @@ class CatalogManagementTest extends TestCase
 
     public function test_administrators_can_create_edit_view_and_filter_products_and_sellers(): void
     {
+        // Use a verified administrator for catalog writes and status filters //
         $admin = User::factory()->create(['is_admin' => true]);
         $owner = User::factory()->create();
         $newOwner = User::factory()->create();
@@ -74,6 +75,7 @@ class CatalogManagementTest extends TestCase
 
     public function test_guests_receive_401_and_buyers_seller_owners_and_unverified_admins_receive_403(): void
     {
+        // Exercise the same administrative actions across accounts with different permissions //
         $sellerOwner = User::factory()->create();
         $seller = $this->createSeller('west', ['owner_user_id' => $sellerOwner->id]);
         $buyer = User::factory()->create();
@@ -99,6 +101,7 @@ class CatalogManagementTest extends TestCase
 
     public function test_owners_can_create_and_filter_offers_and_receive_422_for_ownership_changes(): void
     {
+        // Create a seller-owned offer and verify the owner and product cannot be reassigned //
         $owner = User::factory()->create();
         $seller = $this->createSeller('east', ['owner_user_id' => $owner->id]);
         $otherSeller = $this->createSeller('west');
@@ -136,6 +139,7 @@ class CatalogManagementTest extends TestCase
 
     public function test_offer_writes_reject_booleans_in_integer_fields(): void
     {
+        // Send JSON booleans in numeric fields to check strict input handling //
         $owner = User::factory()->create();
         $seller = $this->createSeller('west', ['owner_user_id' => $owner->id]);
         $product = $this->createProduct('game');
@@ -155,6 +159,7 @@ class CatalogManagementTest extends TestCase
 
     public function test_buyers_other_seller_owners_and_nonowner_administrators_receive_404_for_offers_management(): void
     {
+        // Try offer management as accounts that do not own the seller //
         $seller = $this->createSeller('west');
         $product = $this->createProduct('game');
         $offer = $this->createOffer($product, $seller);
@@ -178,6 +183,7 @@ class CatalogManagementTest extends TestCase
 
     public function test_archiving_hides_listings_and_preserves_order_history(): void
     {
+        // Create an order snapshot before archiving so historical reads can be checked //
         $admin = User::factory()->create(['is_admin' => true]);
         $owner = User::factory()->create();
         $buyer = User::factory()->create();

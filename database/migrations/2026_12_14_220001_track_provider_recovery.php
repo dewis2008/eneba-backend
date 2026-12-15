@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Record submission and provider lookup state for financial recovery jobs //
         Schema::table('payments', function (Blueprint $table) {
             $table->dateTime('checkout_submission_started_at')->nullable();
         });

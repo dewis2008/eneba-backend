@@ -11,6 +11,7 @@ class RevealOrderKey
 {
     public function handle(Order $order, string $itemId, string $keyId): array
     {
+        // Resolve the sold key through the order and its line before exposing plaintext //
         return DB::transaction(function () use ($order, $itemId, $keyId): array {
             $order = Order::lockForUpdate()->findOrFail($order->id);
             $item = $order->items()->findOrFail($itemId);

@@ -21,6 +21,7 @@ class ProviderInboxRecoveryTest extends TestCase
 
     public function test_an_accepted_event_survives_worker_restart_and_can_be_traced_to_seller_earnings(): void
     {
+        // Use the real database queue so an accepted event can outlive its first worker //
         $this->beforeApplicationDestroyed(fn () => $this->truncateTablesForAllConnections());
         config([
             'queue.default' => 'database', 'queue.connections.database.queue' => self::QUEUE,
@@ -78,6 +79,7 @@ class ProviderInboxRecoveryTest extends TestCase
 
     private function process(array $arguments): Process
     {
+        // Run the worker fixture in a separate process against the same test database //
         return new Process([PHP_BINARY, ...$arguments], base_path(), [
             'APP_ENV' => 'testing',
             'DB_DATABASE' => DB::connection()->getDatabaseName(),

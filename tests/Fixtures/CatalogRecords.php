@@ -35,6 +35,7 @@ trait CatalogRecords
 
     private function createOffer(int $product, int $seller, array $attributes = []): int
     {
+        // Persist a known seller and product pairing without going through the management API //
         return DB::table('offers')->insertGetId([
             'product_id' => $product,
             'seller_id' => $seller,
@@ -59,6 +60,7 @@ trait CatalogRecords
 
     private function createOrderHistory(int $offer, int $seller, User $buyer): array
     {
+        // Save a fulfilled order snapshot that later catalog changes cannot rewrite //
         $timestamps = $this->catalogTimestamps();
 
         $order = DB::table('orders')->insertGetId([

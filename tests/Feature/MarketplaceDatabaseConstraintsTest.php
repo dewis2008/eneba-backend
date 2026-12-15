@@ -19,6 +19,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
 
     public function test_database_rejects_a_second_cart_for_the_same_user(): void
     {
+        // Bypass the HTTP layer to exercise the database uniqueness constraint directly //
         $cart = [
             'user_id' => User::factory()->create()->id,
             ...$this->timestamps(),
@@ -33,6 +34,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
 
     public function test_database_rejects_an_order_item_for_another_sellers_offer(): void
     {
+        // Build a line with a valid offer belonging to a different seller //
         $sellerId = $this->createSeller('first-seller');
         $otherSellerId = $this->createSeller('second-seller');
         $orderId = $this->createOrder();
@@ -50,6 +52,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
 
     public function test_database_rejects_assigning_a_key_to_an_order_item_for_a_different_offer(): void
     {
+        // Use two legitimate offers to exercise the composite assignment constraint //
         $sellerId = $this->createSeller('seller');
         $orderId = $this->createOrder();
         $sellerOrderId = $this->createSellerOrder($orderId, $sellerId);
@@ -106,6 +109,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
 
     public static function refundItemOrderMismatches(): array
     {
+        // Combine valid refund and item IDs from different orders //
         return [
             'matches the refund order' => [false, 'refund_items_order_item_order_seller_fk'],
             'matches the item order' => [true, 'refund_items_refund_order_fk'],
@@ -114,6 +118,7 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
 
     public function test_database_rejects_a_ledger_entry_for_another_sellers_refund_item(): void
     {
+        // Use a refund allocation tied to another seller when posting the ledger row //
         $sellerId = $this->createSeller('seller');
         $otherSellerId = $this->createSeller('other-seller');
         $orderId = $this->createOrder();

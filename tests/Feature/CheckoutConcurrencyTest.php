@@ -17,6 +17,7 @@ class CheckoutConcurrencyTest extends TestCase
 
     public function test_only_one_of_two_checkouts_can_reserve_the_last_key(): void
     {
+        // Use independent workers to contend for the single available key //
         $this->beforeApplicationDestroyed(fn () => $this->truncateTablesForAllConnections());
 
         $product = $this->createProduct('last-key');

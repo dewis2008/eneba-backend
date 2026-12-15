@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Persist provider observations and the pending refund IDs that affect settlement //
         Schema::table('payment_disputes', function (Blueprint $table) {
             $table->string('stripe_intent_id', 191)->nullable();
             $table->string('provider_status', 32)->nullable();
@@ -18,6 +19,7 @@ return new class extends Migration
             $table->json('overlap_refund_ids')->nullable();
         });
 
+        // Track active transfer holds per seller and dispute //
         Schema::create('seller_transfer_holds', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_id')->constrained();

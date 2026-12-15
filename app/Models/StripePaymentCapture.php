@@ -14,6 +14,7 @@ class StripePaymentCapture extends Model
 {
     public const UPDATED_AT = null;
 
+    // Limit automatic refunds to unused late and additional captures //
     public const REVERSIBLE_REASONS = ['late_capture', 'additional_capture'];
 
     public function refund(): HasOne

@@ -13,6 +13,7 @@ class StartStripeCheckout
 {
     public function handle(Order $order): Payment
     {
+        // Reuse the order's recent Stripe attempt while its reservation remains valid //
         return DB::transaction(function () use ($order): Payment {
             $order = Order::lockForUpdate()->findOrFail($order->id);
             abort_unless($order->canAcceptPayment(), 409, 'This order no longer accepts payment.');

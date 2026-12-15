@@ -22,6 +22,7 @@ class PaymentDispute extends Model
 
     public const VOID = 'void';
 
+    // Identify disputes that may post a chargeback or overlap a pending refund //
     public const FORMAL_STATUSES = [
         'needs_response', 'under_review', 'appeal_needs_response', 'appeal_under_review', 'won', 'lost',
     ];
@@ -42,6 +43,7 @@ class PaymentDispute extends Model
 
     public function holds(): HasMany
     {
+        // Track which sellers have transfers paused by this dispute //
         return $this->hasMany(SellerTransferHold::class);
     }
 }

@@ -18,6 +18,7 @@ class CheckoutTest extends TestCase
 
     public function test_buyer_can_manage_their_cart_and_cannot_modify_another_buyers_item(): void
     {
+        // Create separate buyer carts so the item scope is exercised during mutations //
         $offer = $this->createOffer($this->createProduct('game'), $this->createSeller('shop'));
         $this->addKey($offer);
         $buyer = User::factory()->create();
@@ -47,6 +48,7 @@ class CheckoutTest extends TestCase
     #[TestWith(['stock'])]
     public function test_orders_return_409_if_the_quote_changes_even_when_stock_is_sufficient(string $change): void
     {
+        // Keep stock available while changing the quote inputs to isolate snapshot validation //
         $offer = $this->cartWithOffer();
         $quote = $this->quote();
 
@@ -66,6 +68,7 @@ class CheckoutTest extends TestCase
 
     public function test_creating_an_order_groups_sellers_reserves_each_key_and_replays_the_same_order(): void
     {
+        // Use offers from distinct sellers and submit the same quote and request key twice //
         $this->freezeTime();
         $first = $this->cartWithOffer();
         $second = $this->createOffer($this->createProduct('second-game'), $this->createSeller('second-shop'), [
@@ -105,6 +108,7 @@ class CheckoutTest extends TestCase
 
     public function test_quotes_are_buyer_bound_and_expire(): void
     {
+        // Try the quote as a different buyer and then after the validity window //
         $this->freezeTime();
         $this->cartWithOffer();
         $buyer = Auth::guard('web')->user();
@@ -125,6 +129,7 @@ class CheckoutTest extends TestCase
 
     public function test_expiry_releases_keys_and_keeps_order_history(): void
     {
+        // Advance time beyond a real reservation and verify the order snapshot still exists //
         $this->freezeTime();
         $offer = $this->cartWithOffer();
 
@@ -150,6 +155,7 @@ class CheckoutTest extends TestCase
 
     public function test_scheduler_dispatches_the_expiry_job(): void
     {
+        // Fake queued execution so the scheduler dispatch can be observed directly //
         Queue::fake([ReleaseExpiredReservations::class]);
 
         $this->artisan('schedule:run')->assertSuccessful();

@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Store a buyer-scoped request key and quote hash for safe order retries //
         Schema::table('orders', function (Blueprint $table) {
             $table->char('idempotency_key_hash', 64)->nullable();
             $table->char('checkout_request_hash', 64)->nullable();

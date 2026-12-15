@@ -14,6 +14,7 @@ return [
     |
     */
 
+    // Use platform credentials for Stripe operations and a separate signing secret for incoming events //
     'stripe' => [
         'secret' => env('STRIPE_SECRET_KEY'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),

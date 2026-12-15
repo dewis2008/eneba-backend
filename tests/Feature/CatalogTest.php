@@ -13,6 +13,7 @@ class CatalogTest extends TestCase
 
     public function test_guests_can_search_filter_and_paginate_active_products(): void
     {
+        // Mix catalog states and matching fields so filtering happens before pagination //
         $alpha = $this->createProduct('space-alpha', ['name' => 'Pilots Alpha']);
         $beta = $this->createProduct('space-beta', ['name' => 'Pilots Beta']);
         $this->createProduct('space-console', ['platform' => 'Console']);
@@ -41,6 +42,7 @@ class CatalogTest extends TestCase
 
     public function test_guests_can_read_active_products_and_receive_404_for_inactive_or_unknown_slugs(): void
     {
+        // Set up public and hidden product slugs for unauthenticated reads //
         $product = $this->createProduct('active-game');
         $this->createProduct('inactive-game', ['is_active' => false]);
 
@@ -59,6 +61,7 @@ class CatalogTest extends TestCase
     // Cover SQL wildcard characters with literal catalog search terms //
     public function test_product_search_matches_literal_percent_signs_and_underscores(): void
     {
+        // Seed wildcard lookalikes so escaped search can be distinguished from SQL pattern matching //
         $product = $this->createProduct('space_game', ['name' => '100% Orange!']);
         $this->createProduct('space-game', ['name' => '100X Orange!']);
 
@@ -70,6 +73,7 @@ class CatalogTest extends TestCase
 
     public function test_public_offers_include_multiple_sellers_and_exclude_unavailable_offers(): void
     {
+        // Contrast stocked active sellers with offers that should be filtered out //
         $product = $this->createProduct('game');
         $north = $this->createSeller('north', ['display_name' => 'North Shop', 'provider_account_id' => 'private']);
         $south = $this->createSeller('south');
@@ -123,6 +127,7 @@ class CatalogTest extends TestCase
 
     public function test_offer_search_matches_literal_characters_in_seller_names(): void
     {
+        // Use seller names with literal wildcard characters in otherwise similar offers //
         $product = $this->createProduct('game');
         $seller = $this->createSeller('north', ['display_name' => '50% Off']);
         $otherSeller = $this->createSeller('south', ['display_name' => '50X Off']);
@@ -136,6 +141,7 @@ class CatalogTest extends TestCase
 
     public function test_price_bounds_require_currency_and_filter_only_that_currency(): void
     {
+        // Compare offers in different currencies so numeric bounds cannot cross currencies //
         $product = $this->createProduct('game');
         $seller = $this->createSeller('north');
         $euroOffer = $this->createOffer($product, $seller, ['price_minor' => 900]);

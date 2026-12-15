@@ -16,6 +16,7 @@ trait SellerTransferRecords
             'owner_user_id' => $owner->id, 'payout_provider' => 'stripe', 'provider_account_id' => 'acct_'.$slug,
         ]));
 
+        // Seed available proceeds directly so transfer tests can focus on the payout path //
         DB::table('seller_ledger_entries')->insert([
             'seller_id' => $seller->id,
             'kind' => 'sale',

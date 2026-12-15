@@ -15,6 +15,7 @@ class ProcessStripeRefund
 
     public function handle(int $eventId): void
     {
+        // Resolve the refund using the local reference carried in the signed provider event //
         DB::transaction(function () use ($eventId): void {
             $event = PaymentEvent::lockForUpdate()->findOrFail($eventId);
 

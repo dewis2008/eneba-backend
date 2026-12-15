@@ -16,6 +16,7 @@ class RefundController
         $secret = config('services.stripe.secret');
         abort_unless(is_string($secret) && $secret !== '', 503, 'Stripe refunds are unavailable.');
 
+        // Reserve the validated amount before returning the queued refund //
         $refund = $refunds->handle($order, $request->validated('idempotency_key'), $request->validated('items'), $request->validated('reason'));
 
         return (new RefundResource($refund))->response()->setStatusCode(202);
@@ -23,6 +24,7 @@ class RefundController
 
     public function show(Order $order, string $refund): RefundResource
     {
+        // Find the refund under the authorized order //
         return new RefundResource(Refund::where('order_id', $order->id)->with('items')->findOrFail($refund));
     }
 }

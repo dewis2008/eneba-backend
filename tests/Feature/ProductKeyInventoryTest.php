@@ -29,6 +29,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_manual_entry_encrypts_keys_and_only_returns_inventory_metadata(): void
     {
+        // Add a known test key so the stored ciphertext and API output can be compared //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $this->signInAs($owner);
@@ -59,6 +60,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_manual_and_csv_entries_share_platform_wide_duplicate_detection(): void
     {
+        // Use several offers to test duplicate detection across the same and different platforms //
         $firstOwner = User::factory()->create();
         $firstOffer = $this->createOwnedOffer($firstOwner);
         $secondOwner = User::factory()->create();
@@ -89,6 +91,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_manual_entry_reads_the_key_only_from_the_request_body(): void
     {
+        // Supply keys through different input locations to check which are accepted //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $this->signInAs($owner);
@@ -105,6 +108,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_csv_import_keeps_processing_after_an_unclosed_quote(): void
     {
+        // Place a malformed physical row ahead of a valid key //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $this->signInAs($owner);
@@ -121,6 +125,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_inventory_and_catalog_use_the_same_platform_identity(): void
     {
+        // Use case and accent variants to exercise platform identity in catalog and inventory //
         $firstOwner = User::factory()->create();
         $product = $this->createProduct('first-game', ['platform' => 'PlayStátion']);
         $firstOffer = $this->createOffer($product, $this->createSeller('first-shop', ['owner_user_id' => $firstOwner->id]));
@@ -147,6 +152,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_platform_migration_keeps_legacy_inactive_keys_in_the_duplicate_check(): void
     {
+        // Seed inactive legacy inventory before recomputing platform fingerprints //
         $owner = User::factory()->create();
         $oldOffer = $this->createOwnedOffer($owner, 'first-game', 'PlayStátion');
         $targetOffer = $this->createOwnedOffer($owner, 'second-game', 'PlayStation');
@@ -168,6 +174,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_platform_migration_rolls_back_if_legacy_keys_now_match(): void
     {
+        // Create legacy duplicates that collide only after resolving platform identity //
         $owner = User::factory()->create();
         $oldFingerprints = [];
 
@@ -193,6 +200,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_inventory_is_isolated_across_sellers_and_offers(): void
     {
+        // Sign in with separate seller owners and attempt to cross the offer scope //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $key = $this->addKey($offer);
@@ -232,6 +240,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_deactivation_reduces_stock_and_hides_offers_without_releasing_fingerprints(): void
     {
+        // Deactivate the final available key and attempt to add the same key again //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $this->signInAs($owner);
@@ -252,6 +261,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_deactivation_preserves_reserved_sold_and_assigned_keys(): void
     {
+        // Set up keys in several states before attempting to deactivate each one //
         $owner = User::factory()->create();
         $seller = $this->createSeller('shop', ['owner_user_id' => $owner->id]);
         $offer = $this->createOffer($this->createProduct('game'), $seller);
@@ -276,6 +286,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_invalid_csv_envelopes_leave_inventory_unchanged(): void
     {
+        // Send invalid file-level inputs and verify that no inventory rows are created //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $this->signInAs($owner);
@@ -292,6 +303,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_archived_offers_keep_inventory_readable_and_reject_new_stock(): void
     {
+        // Keep an inventory record on an archived offer to exercise both reads and writes //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $existing = $this->addKey($offer);
@@ -306,6 +318,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_a_product_platform_can_change_until_a_key_exists(): void
     {
+        // Change the platform before and after the first key establishes a fingerprint scope //
         $admin = User::factory()->create(['is_admin' => true]);
         $owner = User::factory()->create();
         $product = $this->createProduct('game');
@@ -327,6 +340,7 @@ class ProductKeyInventoryTest extends TestCase
 
     public function test_writes_are_unavailable_without_a_valid_independent_hmac_secret(): void
     {
+        // Try inventory writes with missing and invalid fingerprint configuration //
         $owner = User::factory()->create();
         $offer = $this->createOwnedOffer($owner);
         $this->signInAs($owner);

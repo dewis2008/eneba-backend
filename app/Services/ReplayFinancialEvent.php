@@ -15,6 +15,7 @@ class ReplayFinancialEvent
 
     public function handle(int $id, User $actor): void
     {
+        // Replay the stored platform event and audit the request before queueing work //
         DB::transaction(function () use ($id, $actor) {
             $event = PaymentEvent::lockForUpdate()->findOrFail($id);
             abort_unless($event->provider === Payment::STRIPE && $event->provider_account_ref === 'platform'

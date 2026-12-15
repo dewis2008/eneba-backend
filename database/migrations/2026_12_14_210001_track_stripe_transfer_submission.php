@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Track when a transfer first went to Stripe so retries can stop within the provider window //
         Schema::table('payouts', function (Blueprint $table) {
             $table->dateTime('submission_started_at')->nullable();
             $table->index(['provider', 'status', 'submission_started_at'], 'payouts_pending_submission_index');

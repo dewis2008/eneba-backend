@@ -33,6 +33,7 @@ class ReconcileStripeOperation implements ShouldBeUnique, ShouldQueue
 
     public function uniqueId(): string
     {
+        // Keep equal numeric IDs from different financial record types independent //
         return $this->record->value.':'.$this->id;
     }
 
@@ -48,6 +49,7 @@ class ReconcileStripeOperation implements ShouldBeUnique, ShouldQueue
         StoreStripeCheckoutSession $sessions,
         StripeWebhookInbox $inbox,
     ): void {
+        // Recover each operation through its provider-specific settlement path //
         match ($this->record) {
             FinancialRecord::Refunds => $this->refund($stripe, $refunds),
             FinancialRecord::Transfers => $this->transfer($stripe, $transfers),
@@ -64,6 +66,7 @@ class ReconcileStripeOperation implements ShouldBeUnique, ShouldQueue
         }
 
         $snapshot = $stripe->refund($refund);
+        // Apply the provider refund through the same settlement path as a webhook //
         $matched = $snapshot !== null && $refunds->handle($refund, $snapshot, now());
         $this->recordCheck($refund, $matched ? 'matched' : 'unresolved');
     }
@@ -76,6 +79,7 @@ class ReconcileStripeOperation implements ShouldBeUnique, ShouldQueue
         }
 
         $snapshot = $stripe->transfer($payout);
+        // Let the transfer settlement verify that the receipt belongs to this debit //
         $matched = $snapshot !== null && $transfers->record($payout, $snapshot);
         $this->recordCheck($payout, $matched ? 'matched' : 'unresolved');
     }
@@ -102,6 +106,7 @@ class ReconcileStripeOperation implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // Reuse the original Stripe event so fulfillment checks the actual capture time //
         $event = $stripe->captureEvent($payment, $session);
         if ($event !== null) {
             $inbox->storePlatformEvent($event, $stripe->liveMode());
@@ -113,6 +118,7 @@ class ReconcileStripeOperation implements ShouldBeUnique, ShouldQueue
 
     private function recordCheck(Model $operation, string $status): void
     {
+        // Persist the lookup outcome so the next scan can throttle retries //
         $operation->newQuery()->whereKey($operation->getKey())->toBase()->update([
             'provider_checked_at' => now(),
             'provider_recovery_status' => $status,

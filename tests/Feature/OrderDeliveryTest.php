@@ -17,6 +17,7 @@ class OrderDeliveryTest extends TestCase
 
     public function test_buyer_history_and_seller_lists_are_scoped_and_exclude_key_material(): void
     {
+        // Set up delivered orders for multiple accounts to test both history views //
         $buyer = User::factory()->create();
         $owner = User::factory()->create();
         $seller = $this->createSeller('west', ['owner_user_id' => $owner->id]);
@@ -51,6 +52,7 @@ class OrderDeliveryTest extends TestCase
 
     public function test_only_the_order_owner_can_reveal_and_the_response_is_not_cacheable(): void
     {
+        // Use a fulfilled order with a real encrypted key to exercise reveal authorization and caching //
         $this->freezeTime();
         $buyer = User::factory()->create();
         $sellerOwner = User::factory()->create();
@@ -80,6 +82,7 @@ class OrderDeliveryTest extends TestCase
 
     public function test_reveal_checks_order_item_and_key_membership_and_requires_fulfillment(): void
     {
+        // Pair mismatched resources and change fulfillment state to check the reveal boundaries //
         $buyer = User::factory()->create();
         $seller = $this->createSeller('west');
         $first = $this->deliveredOrder($buyer, $seller, 'first-game');
@@ -105,6 +108,7 @@ class OrderDeliveryTest extends TestCase
 
     private function deliveredOrder(User $buyer, int $seller, string $slug): array
     {
+        // Seed a fulfilled order and return the IDs needed for a key reveal //
         $offer = $this->createOffer($this->createProduct($slug), $seller);
         $history = $this->createOrderHistory($offer, $seller, $buyer);
         $key = $this->addKey($offer, [

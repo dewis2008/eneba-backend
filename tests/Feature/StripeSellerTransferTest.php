@@ -40,6 +40,7 @@ class StripeSellerTransferTest extends TestCase
 
     public function test_each_transfer_uses_its_own_connect_account_and_seller_balance(): void
     {
+        // Create separately funded sellers to verify both provider destination and local debit //
         $owner = User::factory()->create();
         $anotherOwner = User::factory()->create();
         $first = $this->connectedSeller($owner, 'first');
@@ -91,10 +92,31 @@ class StripeSellerTransferTest extends TestCase
             ->assertJsonPath('data.status', 'sent')->assertJsonMissingPath('data.provider_account_id');
     }
 
+    #[TestWith([true])]
+    #[TestWith([1.5])]
+    public function test_a_non_integer_transfer_amount_does_not_debit_the_seller(bool|float $amount): void
+    {
+        // Use a funded, connected seller so an invalid amount is the only reason to reject the request //
+        $owner = User::factory()->create();
+        $seller = $this->connectedSeller($owner, 'invalid-transfer-amount');
+        $this->partialMock(StripeConnectGateway::class)->shouldReceive('accountStatus')->with($seller->provider_account_id)
+            ->andReturn(['account_id' => $seller->provider_account_id, 'transfers_enabled' => true]);
+
+        $this->actingAs($owner, 'web')->postJson($this->url($seller), ['amount_minor' => $amount, 'currency' => 'EUR'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['amount_minor']);
+
+        $this->assertDatabaseCount('payouts', 0);
+        $this->getJson("/api/sellers/{$seller->id}/balance")->assertOk()
+            ->assertJsonPath('data.balances.0.available_minor', 1000);
+        Queue::assertNotPushed(SubmitStripeTransfer::class);
+    }
+
     #[TestWith([false])]
     #[TestWith([true])]
     public function test_a_confirmed_terminal_failure_restores_the_balance_once(bool $lostResponse): void
     {
+        // Simulate a definite provider rejection and replay settlement //
         $owner = User::factory()->create();
         $seller = $this->connectedSeller($owner, 'failed');
         $this->actingAs($owner, 'web');
@@ -136,6 +158,7 @@ class StripeSellerTransferTest extends TestCase
 
     public function test_a_signed_full_reversal_restores_once_even_before_the_creation_receipt_arrives(): void
     {
+        // Deliver a reversal before the creation webhook to check event ordering //
         $owner = User::factory()->create();
         $seller = $this->connectedSeller($owner, 'reversed');
         $this->actingAs($owner, 'web');
@@ -178,6 +201,7 @@ class StripeSellerTransferTest extends TestCase
 
     public function test_a_dispute_hold_blocks_requests_and_defers_unsubmitted_transfers(): void
     {
+        // Add a hold before evaluating new requests and pending payout jobs //
         $owner = User::factory()->create();
         $seller = $this->connectedSeller($owner, 'held');
         $this->actingAs($owner, 'web');
@@ -240,6 +264,7 @@ class StripeSellerTransferTest extends TestCase
 
     private function receipt(Payout $payout): array
     {
+        // Build a receipt using the original payout destination, currency, amount, and reference //
         return [
             'id' => 'tr_fixture_'.$payout->id, 'object' => 'transfer', 'livemode' => false,
             'amount' => $payout->amount_minor, 'currency' => 'eur', 'destination' => $payout->provider_account_id,

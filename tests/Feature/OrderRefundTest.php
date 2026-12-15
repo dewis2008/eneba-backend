@@ -33,6 +33,7 @@ class OrderRefundTest extends TestCase
 
     public function test_admin_refunds_by_line_and_stripe_replays_preserve_ledger_and_keys(): void
     {
+        // Create a settled sale so an administrator can allocate a partial refund against a real line //
         $order = $this->refundableOrder();
         $url = "/api/admin/orders/{$order['order']}/refunds";
         $this->actingAs(User::factory()->create(), 'web')->postJson($url)->assertNotFound();
@@ -71,6 +72,7 @@ class OrderRefundTest extends TestCase
 
     public function test_a_returned_refund_restores_capacity_and_compensates_the_ledger_once(): void
     {
+        // Start from a successful refund and replay the later Stripe failure //
         $order = $this->refundableOrder();
         $this->actingAs(User::factory()->create(['is_admin' => true]), 'web');
         $url = "/api/admin/orders/{$order['order']}/refunds";
@@ -124,6 +126,7 @@ class OrderRefundTest extends TestCase
 
     private function refundWebhook(Refund $refund, string $event, string $status): TestResponse
     {
+        // Wrap a refund snapshot in the signed platform event consumed by the application //
         $body = json_encode([
             'id' => $event, 'object' => 'event', 'type' => $status === 'failed' ? 'refund.failed' : 'refund.updated',
             'created' => now()->timestamp, 'livemode' => false, 'data' => ['object' => $this->snapshot($refund, $status)],

@@ -29,6 +29,7 @@ class ProcessStripeWebhook implements ShouldQueue
         ProcessStripeDispute $disputes,
         ProcessStripeTransfer $transfers,
     ): void {
+        // Route the persisted event to the service that owns its local state changes //
         $type = PaymentEvent::findOrFail($this->eventId)->event_type;
         if (in_array($type, ['transfer.created', 'transfer.reversed'], true)) {
             $transfers->handle($this->eventId);

@@ -13,6 +13,7 @@ class ProcessStripeTransfer
 
     public function handle(int $eventId): void
     {
+        // Resolve the payout through Stripe metadata before applying the receipt to the seller ledger //
         DB::transaction(function () use ($eventId) {
             $event = PaymentEvent::lockForUpdate()->findOrFail($eventId);
 

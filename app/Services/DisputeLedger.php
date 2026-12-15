@@ -14,6 +14,7 @@ class DisputeLedger
 {
     public function settle(Payment $payment, PaymentDispute $dispute, Carbon $occurredAt): void
     {
+        // Only adjust earnings for a resolved allocation on the order's confirming payment //
         $order = $payment->order;
 
         if ($dispute->needs_reconciliation || $order->confirmed_payment_id !== $payment->id
@@ -26,6 +27,7 @@ class DisputeLedger
             ->where('status', RefundStatus::Succeeded)->orderBy('id')->lockForUpdate()->get(['id', 'amount_minor']);
         $refundItems = RefundItem::whereIn('refund_id', $refunds->modelKeys())->lockForUpdate()->get()->groupBy('order_item_id');
 
+        // Subtract successful refunds from each seller group's buyer amount and proceeds //
         $eligibility = $groups->mapWithKeys(function ($group) use ($refundItems): array {
             $buyer = 0;
             $seller = 0;
@@ -54,6 +56,7 @@ class DisputeLedger
             $mine = $entries->where('dispute_id', $dispute->id);
             $otherExposure = max(0, -$entries->where('dispute_id', '!=', $dispute->id)->sum('amount_minor'));
 
+            // Cap this dispute's debit by the seller's remaining sale after other dispute exposure //
             $remaining = max(0, $sale - $eligibility[$group->id]['seller_refunded']);
             $target = $chargeback && $eligibleBuyer > 0 && $eligibility[$group->id]['buyer_remaining'] > 0
                 ? min(intdiv($disputed * $remaining, $eligibleBuyer), max(0, $remaining - $otherExposure))

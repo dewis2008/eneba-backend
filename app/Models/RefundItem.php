@@ -14,6 +14,7 @@ class RefundItem extends Model
 {
     public function orderItem(): BelongsTo
     {
+        // Connect this refund allocation to the original purchase line //
         return $this->belongsTo(OrderItem::class);
     }
 }

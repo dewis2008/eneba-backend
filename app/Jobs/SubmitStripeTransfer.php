@@ -26,6 +26,7 @@ class SubmitStripeTransfer implements ShouldQueue
 
     public function middleware(): array
     {
+        // Prevent competing workers from submitting the same payout at once //
         return [(new WithoutOverlapping((string) $this->payoutId))->dontRelease()->expireAfter(120)];
     }
 
@@ -67,6 +68,7 @@ class SubmitStripeTransfer implements ShouldQueue
 
     private function claim(Payout $payout): ?array
     {
+        // Read the seller hold and the pending payout together before sending the request //
         return DB::transaction(function () use ($payout): ?array {
             $seller = Seller::lockForUpdate()->findOrFail($payout->seller_id);
             $payout = Payout::lockForUpdate()->findOrFail($payout->id);
@@ -82,6 +84,7 @@ class SubmitStripeTransfer implements ShouldQueue
 
             $firstAttempt = $payout->submission_started_at === null;
 
+            // Save the first submission time before contacting Stripe //
             if ($firstAttempt) {
                 $payout->update(['submission_started_at' => now()]);
             }

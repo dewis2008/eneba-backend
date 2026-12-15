@@ -17,6 +17,7 @@ class StripeConnectTest extends TestCase
 
     public function test_owner_can_onboard_a_test_account_and_refresh_its_link(): void
     {
+        // Capture provider requests to distinguish account creation from a refreshed onboarding link //
         config(['services.stripe.secret' => 'sk_test_fixture', 'app.frontend_url' => 'http://localhost:3000']);
         $owner = User::factory()->create();
         $seller = Seller::forceCreate(['owner_user_id' => $owner->id, 'display_name' => 'Seller', 'slug' => 'seller']);

@@ -15,6 +15,7 @@ class StripeDisputeGateway
 
     public function refunds(PaymentDispute $dispute): array
     {
+        // Index the Stripe refunds for this payment by their local request references //
         $refunds = [];
 
         foreach ($this->client()->refunds->all([

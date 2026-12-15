@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Let unused captures keep their reconciliation reason and link each one to at most one reversal //
         Schema::table('stripe_payment_captures', function (Blueprint $table) {
             $table->unique(['id', 'payment_id', 'order_id'], 'stripe_captures_id_payment_order_unique');
         });

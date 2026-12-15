@@ -9,5 +9,6 @@ enum PaymentStatus: string
     case Failed = 'failed';
     case Expired = 'expired';
     case Paid = 'paid';
+    // Mark captures that need reconciliation before an order can be fulfilled //
     case Review = 'review';
 }

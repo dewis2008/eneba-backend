@@ -17,6 +17,7 @@ class StripeRecoveryGateway
 
     public function refund(Refund $refund): ?array
     {
+        // Retrieve an existing provider refund or search the payment intent by request reference //
         $stripe = $this->client();
         if ($refund->provider_refund_id !== null) {
             return $stripe->refunds->retrieve($refund->provider_refund_id)->toArray();
@@ -39,6 +40,7 @@ class StripeRecoveryGateway
 
     public function transfer(Payout $payout): ?array
     {
+        // Search recent test-mode transfers scoped to the saved destination //
         if ($this->liveMode()) {
             return null;
         }
@@ -59,6 +61,7 @@ class StripeRecoveryGateway
 
     public function checkout(Payment $payment): ?Session
     {
+        // Verify a known session or search around the local reservation window //
         $sessions = $this->client()->checkout->sessions;
 
         if ($payment->checkout_session_id !== null) {
@@ -87,6 +90,7 @@ class StripeRecoveryGateway
 
     public function captureEvent(Payment $payment, Session $session): ?Event
     {
+        // Find Stripe's original success event so recovery preserves the capture timestamp //
         if ($session->payment_status !== 'paid' || ! is_string($session->payment_intent)) {
             return null;
         }
@@ -110,6 +114,7 @@ class StripeRecoveryGateway
 
     private function matchesCheckout(Session $session, Payment $payment): bool
     {
+        // Match the local identity, provider mode, amount, and currency before applying a session //
         return $session->metadata?->payment_ref === $payment->request_key
             && $session->metadata?->order_id === (string) $payment->order_id
             && $session->client_reference_id === $payment->request_key

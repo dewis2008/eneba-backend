@@ -13,6 +13,7 @@ class MarketplacePermissionsTest extends TestCase
 
     public function test_a_buyer_reads_their_cart_and_order_but_cannot_read_other_buyers_or_sellers_records(): void
     {
+        // Build records for two owners to compare successful reads and hidden resources //
         $buyer = User::factory()->create();
         $owner = User::factory()->create();
         $own = $this->createMarketplaceRecords($buyer, $owner);
@@ -30,6 +31,7 @@ class MarketplacePermissionsTest extends TestCase
 
     public function test_a_seller_owner_reads_their_seller_records_and_their_own_purchases_only(): void
     {
+        // Exercise both sides of the seller owner's account with seller and buyer records //
         $owner = User::factory()->create();
         // Give the same account separate purchase and seller records //
         $sales = $this->createMarketplaceRecords(User::factory()->create(), $owner);
@@ -58,6 +60,7 @@ class MarketplacePermissionsTest extends TestCase
 
     public function test_an_administrator_can_read_marketplace_records_across_owners(): void
     {
+        // Use an administrator outside both ownership scopes //
         $admin = User::factory()->create(['is_admin' => true]);
         $first = $this->createMarketplaceRecords(User::factory()->create(), User::factory()->create());
         $second = $this->createMarketplaceRecords(User::factory()->create(), User::factory()->create());
@@ -75,6 +78,7 @@ class MarketplacePermissionsTest extends TestCase
 
     public function test_guest_and_unverified_owners_cannot_read_marketplace_resources(): void
     {
+        // Reuse owned records to verify that email verification is enforced independently of ownership //
         $user = User::factory()->unverified()->create();
         $records = $this->createMarketplaceRecords($user, $user);
 

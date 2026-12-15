@@ -19,6 +19,7 @@ class RequestOrderRefund
 {
     public function handle(Order $order, string $key, array $items, ?string $reason): Refund
     {
+        // Canonicalize line order before hashing the refund request for idempotent retries //
         $items = collect($items)->mapWithKeys(fn (array $item) => [$item['order_item_id'] => $item['amount_minor'] ?? null])->sortKeys();
         $keyHash = hash('sha256', $key);
         $requestHash = hash('sha256', json_encode([$items->all(), $reason], JSON_THROW_ON_ERROR));
@@ -33,6 +34,7 @@ class RequestOrderRefund
             );
 
             $refunds = Refund::where('payment_id', $payment->id)->whereNull('stripe_payment_capture_id');
+            // Check the saved request before allocating more of the captured amount //
             $previous = (clone $refunds)->where('idempotency_key_hash', $keyHash)->first();
 
             if ($previous !== null) {
@@ -88,6 +90,7 @@ class RequestOrderRefund
 
     private function allocate(OrderItem $line, Collection $earlier, ?int $requested): array
     {
+        // Split the requested amount across the line components that have not already been refunded //
         $remaining = [
             'merchandise_minor' => $line->quantity * $line->unit_price_minor - $line->discount_minor,
             'tax_minor' => $line->tax_minor,

@@ -20,12 +20,15 @@ class ReconcileDisputeRefunds
 
     public function handle(int $id): void
     {
+        // Skip disputes that no longer have an unresolved refund overlap //
         $dispute = PaymentDispute::findOrFail($id);
 
+        // ||Keep a newer observation that arrived while the Stripe lookup was running //
         if (! $dispute->needs_reconciliation) {
             return;
         }
 
+        // Fetch current Stripe objects outside the payment transaction //
         $observedAt = now()->startOfSecond();
         $snapshot = $this->stripe->dispute($dispute->provider_dispute_id);
         $refundSnapshots = $this->stripe->refunds($dispute);
@@ -49,6 +52,7 @@ class ReconcileDisputeRefunds
                 throw new UnexpectedValueException('Invalid Stripe dispute during reconciliation.');
             }
 
+            // Check all recorded overlapping refunds before posting the financial adjustments //
             $overlap = $payment->refunds()->whereKey($dispute->overlap_refund_ids)->orderBy('id')->lockForUpdate()->get();
             $resolved = true;
 
@@ -82,6 +86,7 @@ class ReconcileDisputeRefunds
                 }
             }
 
+            // Keep the transfer holds until every overlapping refund has a settled outcome //
             if (! $resolved) {
                 return;
             }
@@ -102,6 +107,7 @@ class ReconcileDisputeRefunds
                 $this->ledger->settle($payment, $other, $observedAt);
             }
 
+            // Release transfer holds after the related refund and dispute ledgers agree //
             SellerTransferHold::whereIn('payment_dispute_id', $payment->disputes()->select('id'))
                 ->whereNull('released_at')->update(['released_at' => $observedAt]);
         }, attempts: 5);

@@ -39,6 +39,7 @@ class ProviderOperationRecoveryTest extends TestCase
 
     public function test_an_expired_refund_submission_is_looked_up_and_settled_using_its_original_reference(): void
     {
+        // Age the submission past the retry window and match Stripe metadata to the saved refund //
         $fixture = $this->refundableOrder();
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAs($admin, 'web')->postJson("/api/admin/orders/{$fixture['order']}/refunds", [
@@ -71,6 +72,7 @@ class ProviderOperationRecoveryTest extends TestCase
 
     public function test_unknown_outdated_transfers_keep_their_debit_until_a_matching_provider_receipt_is_found(): void
     {
+        // Start with a debited payout and return mismatched receipts before the matching one //
         $seller = $this->connectedSeller(User::factory()->create(), 'recovery-shop');
         $payout = Payout::create([
             'seller_id' => $seller->id, 'provider' => Payout::PROVIDER, 'provider_account_id' => $seller->provider_account_id,
@@ -114,6 +116,7 @@ class ProviderOperationRecoveryTest extends TestCase
 
     public function test_an_expired_checkout_attempt_recovers_the_original_stripe_capture_event(): void
     {
+        // Recover a paid session using the original success event and provider timestamp //
         $payment = $this->reservedPayment('old-checkout', hoursOld: 24);
         $intentId = 'pi_checkout_recovery';
         $event = $this->successEvent($payment, 'evt_checkout_recovery', $intentId);
@@ -161,6 +164,7 @@ class ProviderOperationRecoveryTest extends TestCase
 
     private function usingStripe(ClientInterface $http, callable $callback): void
     {
+        // Swap in the stubbed Stripe transport and restore the original client afterward //
         $original = ApiRequestor::httpClient();
         ApiRequestor::setHttpClient($http);
 

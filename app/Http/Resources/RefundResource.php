@@ -12,6 +12,7 @@ class RefundResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Return the saved line allocations so the administrator can trace the refund //
         return [
             ...$this->only(['id', 'order_id', 'payment_id', 'amount_minor', 'reason']),
             'kind' => $this->stripe_payment_capture_id === null ? 'order_items' : 'unused_capture',

@@ -24,6 +24,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_registration_starts_an_unverified_buyer_session_and_sends_a_verification_link(): void
     {
+        // Capture the verification notification so its signed link can be followed by the test //
         Notification::fake();
 
         $this->postJson('/api/register', [
@@ -53,6 +54,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_registration_rejects_an_existing_email_and_an_unconfirmed_password(): void
     {
+        // Start with an existing user to exercise email uniqueness and password confirmation //
         User::factory()->create(['email' => 'existing@example.test']);
         Notification::fake();
 
@@ -70,6 +72,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_registration_hashes_the_exact_password_entered(): void
     {
+        // Submit a password that already resembles a hash and verify registration still hashes it //
         Notification::fake();
         $password = Hash::make('sample-password');
 
@@ -86,6 +89,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_registration_and_password_recovery_queue_email_delivery(): void
     {
+        // Observe the queue dispatch for both account verification and recovery //
         Queue::fake();
 
         $this->postJson('/api/register', [
@@ -106,6 +110,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_a_signed_verification_link_confirms_the_email_without_starting_a_session(): void
     {
+        // Open the generated verification URL without an authenticated browser //
         $user = User::factory()->unverified()->create();
         $url = (new VerifyEmail)->toMail($user)->actionUrl;
 
@@ -117,6 +122,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_a_verification_link_opened_in_the_browser_redirects_to_the_frontend(): void
     {
+        // Use a browser request so verified users land on the configured frontend page //
         config(['app.frontend_url' => 'https://frontend.example.test/']);
 
         $user = User::factory()->unverified()->create();
@@ -132,6 +138,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_tampered_expired_and_wrong_email_verification_links_are_rejected(): void
     {
+        // Use a known account so each invalid signature or hash case can be checked independently //
         $user = User::factory()->unverified()->create();
         $url = (new VerifyEmail)->toMail($user)->actionUrl;
         $expired = URL::temporarySignedRoute('verification.verify', now()->subMinute(), [
@@ -152,6 +159,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_an_unverified_user_can_resend_their_verification_email(): void
     {
+        // Inspect the notification generated for the current unverified session //
         $user = User::factory()->unverified()->create();
         Notification::fake();
 
@@ -162,6 +170,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_login_regenerates_the_session_and_logout_ends_it(): void
     {
+        // Start with a known password so session changes can be observed through login and logout //
         $user = User::factory()->create(['password' => 'original-password']);
         $this->withSession(['initiated' => true]);
         $guestSessionId = session()->getId();
@@ -185,6 +194,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_invalid_login_attempts_are_rate_limited(): void
     {
+        // Repeat invalid credentials against the same account and client //
         $user = User::factory()->create(['email' => 'rate-limit@example.test']);
         $payload = ['email' => $user->email, 'password' => 'wrong-password'];
 
@@ -200,6 +210,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_a_password_reset_email_links_to_the_frontend_and_the_token_can_only_be_used_once(): void
     {
+        // Capture the reset notification and use its token to exercise the full recovery flow //
         config(['app.frontend_url' => 'https://frontend.example.test/']);
 
         $user = User::factory()->create([
@@ -241,6 +252,7 @@ class AccountAuthenticationTest extends TestCase
 
     public function test_password_reset_requests_use_the_same_response_for_known_and_unknown_accounts(): void
     {
+        // Compare requests for real and unknown emails to check account privacy //
         $user = User::factory()->create();
         Notification::fake();
 
@@ -255,6 +267,7 @@ class AccountAuthenticationTest extends TestCase
     // Exercise rollback and confirm the same reset token can be retried //
     public function test_an_interrupted_password_reset_keeps_the_old_password_and_can_be_retried(): void
     {
+        // Force an interruption to verify the credential and reset token roll back together //
         $user = User::factory()->create(['password' => 'original-password']);
         $payload = [
             'email' => $user->email,

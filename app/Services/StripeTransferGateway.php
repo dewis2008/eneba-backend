@@ -10,6 +10,7 @@ class StripeTransferGateway
 
     public function create(Payout $payout): array
     {
+        // Send the stored destination, amount, and request reference for this payout //
         return $this->connect->client()->transfers->create([
             'amount' => $payout->amount_minor,
             'currency' => strtolower($payout->currency),

@@ -21,14 +21,18 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Backfill fulfillment for orders confirmed before automatic delivery //
 Artisan::command('orders:fulfill-confirmed', function (FulfillOrder $fulfillment): void {
     Order::where('status', Order::CONFIRMED)->select('id')->eachById(fn (Order $order) => $fulfillment->handle($order->id));
 })->purpose('Fulfill previously confirmed orders and post their sales');
 
+// Return keys from expired orders to available inventory //
 Schedule::job(new ReleaseExpiredReservations)->everyMinute();
 
+// Close provider Checkout Sessions that outlast their local orders //
 Schedule::job(new CloseStripeCheckoutSessions)->everyMinute();
 
+// Recover eligible unused captures with a missing refund or submission job //
 Artisan::command('refunds:reverse-unused-captures', function (ReverseUnusedCapture $reversals): void {
     StripePaymentCapture::whereIn('reconciliation_reason', StripePaymentCapture::REVERSIBLE_REASONS)
         ->where(fn ($captures) => $captures->doesntHave('refund')->orWhereHas('refund', fn ($refund) => $refund
@@ -41,6 +45,7 @@ Artisan::command('refunds:reverse-unused-captures', function (ReverseUnusedCaptu
 
 Schedule::command('refunds:reverse-unused-captures')->everyFiveMinutes()->withoutOverlapping();
 
+// Refresh Stripe objects for disputes still waiting on overlapping refunds //
 Artisan::command('disputes:reconcile', function (): void {
     PaymentDispute::where('needs_reconciliation', true)->select('id')->eachById(
         fn (PaymentDispute $dispute) => ReconcileStripeDispute::dispatch($dispute->id),
@@ -49,6 +54,7 @@ Artisan::command('disputes:reconcile', function (): void {
 
 Schedule::command('disputes:reconcile')->everyFiveMinutes()->withoutOverlapping();
 
+// Resume debited transfers only while the stored provider request can be retried //
 Artisan::command('transfers:submit-pending', function (): void {
     Payout::where('provider', Payout::PROVIDER)->where('status', Payout::PENDING)->whereNull('provider_payout_id')
         ->where(fn ($query) => $query->whereNull('submission_started_at')
@@ -61,4 +67,5 @@ Artisan::command('transfers:submit-pending', function (): void {
 
 Schedule::command('transfers:submit-pending')->everyFiveMinutes()->withoutOverlapping();
 
+// Scan for accepted provider work that did not finish in the normal queue flow //
 Schedule::job(new ReconcileStalledProviderOperations)->everyFiveMinutes();

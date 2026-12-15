@@ -13,6 +13,7 @@ class OnboardStripeSeller
 
     public function status(Seller $seller): array
     {
+        // Return the pre-onboarding state when the seller has no connected Stripe account //
         if ($seller->payout_provider !== 'stripe' || $seller->provider_account_id === null) {
             return [
                 'account_id' => null,
@@ -32,6 +33,7 @@ class OnboardStripeSeller
     public function link(Seller $seller): array
     {
         $this->stripe->client();
+        // Persist a reusable account creation key before calling Stripe //
         $seller = DB::transaction(function () use ($seller) {
             $locked = Seller::lockForUpdate()->findOrFail($seller->id);
             abort_if($locked->payout_provider !== null && $locked->payout_provider !== 'stripe', 409, 'Seller already has a payout provider.');
@@ -47,6 +49,7 @@ class OnboardStripeSeller
         });
 
         try {
+            // Reuse the account across refresh links and idempotent creation retries //
             $accountId = $seller->provider_account_id ?? $this->stripe->createAccount($seller->connect_request_key);
             DB::transaction(function () use ($seller, $accountId) {
                 $locked = Seller::lockForUpdate()->findOrFail($seller->id);

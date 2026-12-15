@@ -21,6 +21,7 @@ class PaymentEvent extends Model
 
     protected function casts(): array
     {
+        // Encrypt the stored provider body while keeping it available for replay //
         return ['payload' => 'encrypted:array'];
     }
 }
