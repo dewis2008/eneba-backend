@@ -9,24 +9,14 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Add catalog administrator access to user accounts //
-        Schema::table('users', function (Blueprint $table) {
-            $table->boolean('is_admin')->default(false);
-            $table->dateTime('email_verified_at')->nullable()->change();
-        });
-
         Schema::create('sellers', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('owner_user_id')->constrained('users');
             $table->string('display_name', 150);
             $table->string('slug', 180)->unique();
             $table->string('status', 9)->default('pending');
-            $table->string('payout_provider', 32)->nullable();
-            $table->string('provider_account_id', 191)->nullable();
             $table->dateTime('created_at');
             $table->dateTime('updated_at');
 
-            $table->unique(['payout_provider', 'provider_account_id']);
         });
 
         Schema::create('products', function (Blueprint $table) {
@@ -87,10 +77,5 @@ return new class extends Migration
         Schema::dropIfExists('offers');
         Schema::dropIfExists('products');
         Schema::dropIfExists('sellers');
-
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn('is_admin');
-            $table->timestamp('email_verified_at')->nullable()->change();
-        });
     }
 };

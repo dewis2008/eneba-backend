@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Jobs\ReconcileStalledProviderOperations;
+use App\Models\Order;
 use App\Models\PaymentEvent;
-use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
@@ -15,11 +15,11 @@ class ProviderInboxRecoveryTest extends TestCase
 {
     use DatabaseTruncation, RecoverablePaymentRecords;
 
-    private const QUEUE = 'test-finance-restart';
+    private const QUEUE = 'test-payment-restart';
 
     private const SECRET = 'whsec_restart_fixture';
 
-    public function test_an_accepted_event_survives_worker_restart_and_can_be_traced_to_seller_earnings(): void
+    public function test_an_accepted_event_survives_worker_restart_and_delivers_the_reserved_key(): void
     {
         // Use the real database queue so an accepted event can outlive its first worker //
         $this->beforeApplicationDestroyed(fn () => $this->truncateTablesForAllConnections());
@@ -38,7 +38,7 @@ class ProviderInboxRecoveryTest extends TestCase
         $queued = DB::table('jobs')->where('id', $jobId)->first();
         $this->assertNotNull($queued->reserved_at);
         $this->assertSame(1, $queued->attempts);
-        $this->assertDatabaseCount('seller_ledger_entries', 0);
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => Order::PENDING]);
         DB::table('jobs')->where('id', $jobId)->update(['reserved_at' => time() - 180]);
 
         $this->process(['artisan', 'queue:work', 'database', '--queue='.self::QUEUE, '--once', '--sleep=0'])->mustRun();
@@ -46,10 +46,6 @@ class ProviderInboxRecoveryTest extends TestCase
         $this->assertDatabaseHas('payment_events', [
             'provider_event_id' => 'evt_worker_restart', 'status' => PaymentEvent::PROCESSED, 'payment_id' => $payment->id,
         ]);
-
-        $admin = User::factory()->create(['is_admin' => true]);
-        $this->actingAs($admin, 'web')->getJson("/api/admin/financial/payments/{$payment->id}/ledger")
-            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.kind', 'sale');
 
         $another = $this->reservedPayment('missing-job');
         $this->sendEvent($this->successEvent($another, 'evt_missing_job', 'pi_missing_job'));
@@ -62,7 +58,9 @@ class ProviderInboxRecoveryTest extends TestCase
         $this->assertDatabaseHas('payment_events', [
             'provider_event_id' => 'evt_missing_job', 'status' => PaymentEvent::PROCESSED, 'payment_id' => $another->id,
         ]);
-        $this->assertDatabaseCount('seller_ledger_entries', 2);
+        $this->assertDatabaseHas('orders', ['id' => $payment->order_id, 'status' => Order::FULFILLED]);
+        $this->assertDatabaseHas('orders', ['id' => $another->order_id, 'status' => Order::FULFILLED]);
+        $this->assertDatabaseCount('stripe_payment_captures', 2);
     }
 
     private function sendEvent(array $event): void

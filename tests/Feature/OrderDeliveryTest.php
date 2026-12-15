@@ -15,12 +15,11 @@ class OrderDeliveryTest extends TestCase
 {
     use CatalogRecords, LazilyRefreshDatabase;
 
-    public function test_buyer_history_and_seller_lists_are_scoped_and_exclude_key_material(): void
+    public function test_buyer_history_is_scoped_and_excludes_key_material(): void
     {
-        // Set up delivered orders for multiple accounts to test both history views //
+        // Set up delivered orders for multiple buyer accounts //
         $buyer = User::factory()->create();
-        $owner = User::factory()->create();
-        $seller = $this->createSeller('west', ['owner_user_id' => $owner->id]);
+        $seller = $this->createSeller('west');
         $otherSeller = $this->createSeller('east');
         $own = $this->deliveredOrder($buyer, $seller, 'own-game');
         $newest = $this->deliveredOrder($buyer, $otherSeller, 'newest-game');
@@ -40,14 +39,6 @@ class OrderDeliveryTest extends TestCase
         $this->assertNotContains($other['order'], array_column($history->json('data'), 'id'));
         $this->getJson('/api/orders?per_page=1&page=2')->assertOk()->assertJsonPath('data.0.id', $own['order']);
 
-        $this->signInAs($owner);
-        $this->getJson("/api/sellers/{$seller}/orders")
-            ->assertOk()->assertJsonPath('meta.total', 1)
-            ->assertJsonPath('data.0.id', $own['seller_order'])
-            ->assertJsonPath('data.0.items.0.seller_proceeds_minor', 900)
-            ->assertJsonMissingPath('data.0.items.0.keys')
-            ->assertJsonMissingPath('data.0.user_id');
-        $this->getJson("/api/sellers/{$otherSeller}/orders")->assertNotFound();
     }
 
     public function test_only_the_order_owner_can_reveal_and_the_response_is_not_cacheable(): void
@@ -55,17 +46,15 @@ class OrderDeliveryTest extends TestCase
         // Use a fulfilled order with a real encrypted key to exercise reveal authorization and caching //
         $this->freezeTime();
         $buyer = User::factory()->create();
-        $sellerOwner = User::factory()->create();
-        $seller = $this->createSeller('west', ['owner_user_id' => $sellerOwner->id]);
+        $seller = $this->createSeller('west');
         $own = $this->deliveredOrder($buyer, $seller, 'own-game');
         $url = $this->revealUrl($own['order'], $own['item'], $own['key']);
 
         $this->postJson($url)->assertUnauthorized();
 
-        foreach ([$sellerOwner, User::factory()->create(['is_admin' => true]), User::factory()->create()] as $other) {
-            $this->signInAs($other);
-            $this->postJson($url)->assertNotFound()->assertDontSee('DELIVERED-GAME-KEY');
-        }
+        $this->signInAs(User::factory()->create());
+        $this->getJson("/api/orders/{$own['order']}")->assertNotFound();
+        $this->postJson($url)->assertNotFound()->assertDontSee('DELIVERED-GAME-KEY');
 
         $this->assertDatabaseHas('product_keys', ['id' => $own['key'], 'revealed_at' => null]);
 

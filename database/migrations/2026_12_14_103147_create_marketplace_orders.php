@@ -51,16 +51,10 @@ return new class extends Migration
             $table->string('edition', 100);
             $table->unsignedInteger('quantity');
             $table->unsignedBigInteger('unit_price_minor');
-            $table->unsignedBigInteger('discount_minor');
-            $table->unsignedBigInteger('tax_minor');
-            $table->unsignedBigInteger('buyer_fee_minor');
-            $table->unsignedBigInteger('commission_minor');
-            $table->unsignedBigInteger('seller_proceeds_minor');
             $table->dateTime('created_at');
             $table->dateTime('updated_at');
 
             $table->unique(['id', 'offer_id']);
-            $table->unique(['id', 'order_id', 'seller_id']);
             // Require the item and seller order to refer to the same buyer order and seller //
             $table->foreign(['seller_order_id', 'order_id', 'seller_id'], 'order_items_seller_order_seller_fk')
                 ->references(['id', 'order_id', 'seller_id'])->on('seller_orders');

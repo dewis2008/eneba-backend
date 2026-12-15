@@ -17,10 +17,7 @@ class AuthenticatedSessionController
     {
         $user = $request->user();
 
-        return response()->json([
-            ...$user->only(['id', 'name', 'email', 'email_verified_at', 'is_admin']),
-            'is_seller' => $user->sellers()->exists(),
-        ]);
+        return response()->json($user->only(['id', 'name', 'email', 'email_verified_at']));
     }
 
     public function store(LoginRequest $request): Response

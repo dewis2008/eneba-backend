@@ -24,7 +24,6 @@ trait CatalogRecords
     private function createSeller(string $slug, array $attributes = []): int
     {
         return DB::table('sellers')->insertGetId([
-            'owner_user_id' => $attributes['owner_user_id'] ?? User::factory()->create()->id,
             'slug' => $slug,
             'display_name' => $slug,
             'status' => 'active',
@@ -90,11 +89,6 @@ trait CatalogRecords
             'edition' => 'Standard',
             'quantity' => 1,
             'unit_price_minor' => 1000,
-            'discount_minor' => 0,
-            'tax_minor' => 0,
-            'buyer_fee_minor' => 0,
-            'commission_minor' => 100,
-            'seller_proceeds_minor' => 900,
             ...$timestamps,
         ]);
 

@@ -9,7 +9,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin Product */
 class ProductResource extends JsonResource
 {
-    // Expose catalog fields including the active flag used by administrators //
+    // Expose catalog fields used by the storefront //
     public function toArray(Request $request): array
     {
         return $this->only(['id', 'name', 'slug', 'description', 'platform', 'region', 'edition', 'image_url', 'is_active']);

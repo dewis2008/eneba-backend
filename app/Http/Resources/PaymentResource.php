@@ -20,7 +20,7 @@ class PaymentResource extends JsonResource
         return [
             ...$this->only(['id', 'order_id', 'provider', 'amount_minor', 'currency']),
             'status' => $status->value,
-            'checkout_url' => $status === PaymentStatus::Ready ? $this->checkout_url : null,
+            'checkout_url' => $open && in_array($status, [PaymentStatus::Ready, PaymentStatus::Failed], true) ? $this->checkout_url : null,
             'paid_at' => $this->paid_at?->toISOString(),
         ];
     }

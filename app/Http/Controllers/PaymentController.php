@@ -6,13 +6,14 @@ use App\Http\Resources\PaymentResource;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Services\StartStripeCheckout;
+use App\Services\StripeCheckoutGateway;
 use Illuminate\Http\JsonResponse;
 
 class PaymentController
 {
     public function store(Order $order, StartStripeCheckout $checkout): JsonResponse
     {
-        abort_unless(is_string(config('services.stripe.secret')) && config('services.stripe.secret') !== '', 503, 'Stripe Checkout is unavailable.');
+        abort_unless(StripeCheckoutGateway::testKey() !== null, 503, 'Stripe Checkout is unavailable.');
 
         // Return the accepted attempt so the buyer can poll for a Checkout URL //
         return (new PaymentResource($checkout->handle($order)))->response()->setStatusCode(202);

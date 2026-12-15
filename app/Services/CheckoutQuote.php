@@ -106,8 +106,7 @@ class CheckoutQuote
             return $query->with(['product', 'seller'])->get()->keyBy('id');
         }
 
-        // Lock products before offers to match inventory's lock order //
-        // Read product IDs from offers first because their product links cannot change //
+        // Lock catalog rows in the same order for concurrent checkouts.
         $products = Product::whereKey((clone $query)->pluck('product_id')->unique()->all())
             ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $offers = $query->lockForUpdate()->get()->keyBy('id');

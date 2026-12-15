@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
-    'provider', 'provider_account_ref', 'provider_event_id', 'event_type', 'status', 'payload',
-    'payment_id', 'payout_id', 'processed_at',
+    'provider', 'provider_event_id', 'event_type', 'status', 'payload',
+    'payment_id', 'processed_at',
 ])]
 #[Hidden(['payload'])]
 class PaymentEvent extends Model
@@ -21,7 +21,7 @@ class PaymentEvent extends Model
 
     protected function casts(): array
     {
-        // Encrypt the stored provider body while keeping it available for replay //
+        // Encrypt the stored provider body while keeping it available for queue recovery //
         return ['payload' => 'encrypted:array'];
     }
 }

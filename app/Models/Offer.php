@@ -3,17 +3,14 @@
 namespace App\Models;
 
 use App\Enums\OfferStatus;
-use App\Policies\SellerResourcePolicy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
-use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['price_minor', 'currency', 'status'])]
-#[UsePolicy(SellerResourcePolicy::class)]
+#[Fillable(['product_id', 'price_minor', 'currency', 'status'])]
 class Offer extends Model
 {
     protected $attributes = ['status' => OfferStatus::Draft->value, 'currency' => 'EUR'];

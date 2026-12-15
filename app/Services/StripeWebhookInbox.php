@@ -17,10 +17,8 @@ class StripeWebhookInbox
     {
         // Check the configured provider mode and verify the signature against the original request body //
         $secret = config('services.stripe.webhook_secret');
-        $apiKey = config('services.stripe.secret');
         abort_unless(
-            is_string($secret) && str_starts_with($secret, 'whsec_') && is_string($apiKey)
-                && preg_match('/\A(?:sk|rk)_(test|live)_/', $apiKey, $mode) === 1,
+            is_string($secret) && str_starts_with($secret, 'whsec_') && StripeCheckoutGateway::testKey() !== null,
             503,
             'Stripe webhooks are unavailable.',
         );
@@ -33,23 +31,26 @@ class StripeWebhookInbox
             abort(400, 'Invalid Stripe webhook.');
         }
 
-        $this->storePlatformEvent($event, $mode[1] === 'live');
+        $this->store($event);
     }
 
-    public function storePlatformEvent(Event $event, bool $liveMode): void
+    public function store(Event $event): void
     {
         // Accept platform events and deduplicate them by Stripe event ID //
         abort_unless(
-            $event->object === 'event' && $event->livemode === $liveMode && ! isset($event->account)
+            $event->object === 'event' && $event->livemode === false && ! isset($event->account)
                 && is_string($event->id) && str_starts_with($event->id, 'evt_') && strlen($event->id) <= 191
                 && is_string($event->type) && $event->type !== '' && strlen($event->type) <= 100,
             400,
             'Unexpected Stripe event.',
         );
 
+        if (! in_array($event->type, ['payment_intent.succeeded', 'payment_intent.payment_failed'], true)) {
+            return;
+        }
+
         $stored = PaymentEvent::firstOrCreate([
             'provider' => Payment::STRIPE,
-            'provider_account_ref' => 'platform',
             'provider_event_id' => $event->id,
         ], [
             'event_type' => $event->type,

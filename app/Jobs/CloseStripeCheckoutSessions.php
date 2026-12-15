@@ -34,7 +34,7 @@ class CloseStripeCheckoutSessions implements ShouldBeUnique, ShouldQueue
 
                 // Record the closure without replacing a status set by a concurrent capture //
                 Payment::whereKey($payment->id)->update(['checkout_closed_at' => now()]);
-                Payment::whereKey($payment->id)->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Ready])
+                Payment::whereKey($payment->id)->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Ready, PaymentStatus::Failed])
                     ->update(['status' => PaymentStatus::Expired]);
             });
     }
