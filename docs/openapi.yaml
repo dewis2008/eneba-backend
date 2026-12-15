@@ -5,9 +5,9 @@ info:
   description: |-
     Public game catalog, buyer accounts, checkout, simulated payments, and digital key delivery.
 
-    Browser clients send Accept: application/json. Fetch GET /sanctum/csrf-cookie before signing in. Include credentials on cross-origin requests and send the URL-decoded XSRF-TOKEN cookie as X-XSRF-TOKEN on writes. Use the same hostname for the API and frontend locally. Sanctum uses the browser Origin or Referer to identify stateful first-party requests.
+    Browser clients send Accept: application/json. Fetch GET /sanctum/csrf-cookie before registering or signing in. Include credentials on cross-origin requests and send the URL-decoded XSRF-TOKEN cookie as X-XSRF-TOKEN on writes. Use the same hostname for the API and frontend locally. Sanctum uses the browser Origin or Referer to identify stateful first-party requests.
 
-    The checkout sequence is cart, quote, order, payment, and key reveal. A quote lasts ten minutes and pending orders reserve stock for 15 minutes. The simulated payment confirms and fulfills the order in one request. Monetary values use integer minor units with a separate currency field.
+    Registration starts a session with immediate access to the cart, checkout, and order history. The checkout sequence is cart, quote, order, payment, and key reveal. A quote lasts ten minutes and pending orders reserve stock for 15 minutes. The simulated payment confirms and fulfills the order in one request. Monetary values use integer minor units with a separate currency field.
 
     See the [repository README](../README.md) for Sail setup, the reservation scheduler, and frontend integration.
 servers:
@@ -161,7 +161,7 @@ paths:
               password_confirmation: example-password
       responses:
         '201':
-          description: 'Session started.'
+          description: 'Account created and session started. The buyer can access checkout immediately.'
         '302':
           description: 'An existing signed-in session is redirected.'
           headers:
@@ -212,7 +212,7 @@ paths:
       security: []
       responses:
         '200':
-          description: 'Ordered blocks with active products in the configured order.'
+          description: 'Ordered blocks with active products in the configured order and prices in EUR.'
           content:
             application/json:
               schema:
@@ -231,7 +231,7 @@ paths:
       description: 'Search matches names and slugs case-insensitively. Exact and partial results precede one-edit typo matches, then the selected sort applies. Price is the cheapest sellable offer in the selected currency. Products without a price sort last and are excluded by price bounds.'
       security: []
       parameters:
-        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/ProductSearch'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
         - name: platform
@@ -288,7 +288,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Product'
+                      $ref: '#/components/schemas/PricedProduct'
                   links:
                     $ref: '#/components/schemas/PaginationLinks'
                   meta:
@@ -340,7 +340,7 @@ paths:
       description: 'Search matches seller names and slugs. Sellable offers require an active offer, seller, and product plus available stock.'
       security: []
       parameters:
-        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/SellerSearch'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
         - name: seller
@@ -349,7 +349,6 @@ paths:
             type: string
             minLength: 1
             maxLength: 180
-            pattern: '^[a-z0-9_-]+$'
         - name: currency
           in: query
           description: 'Required when either price bound is supplied.'
@@ -661,7 +660,7 @@ paths:
               quote_token: opaque-quote-token
       responses:
         '201':
-          description: 'The order, seller groups, line snapshots, and reservation deadline. Reservations expire after 15 minutes.'
+          description: 'The order, seller groups, line snapshots, and reservation deadline. Reservations expire after 15 minutes. A retry with the same quote and idempotency key returns the existing order with HTTP 201.'
           content:
             application/json:
               schema:
@@ -788,7 +787,7 @@ paths:
       tags: [Payments]
       operationId: simulateOrderPayment
       summary: "Simulate payment and fulfill the buyer's order."
-      description: 'Requires the buyer who owns the order.'
+      description: 'Requires the buyer who owns the order. The server uses the saved order amount and currency. No request body is required. A successful response means the order is fulfilled and its key IDs are available in order history.'
       parameters:
         - $ref: '#/components/parameters/Csrf'
       responses:
@@ -802,6 +801,9 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/Payment'
+              examples:
+                simulated:
+                  $ref: '#/components/examples/SimulatedPaymentReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
@@ -835,7 +837,7 @@ paths:
     get:
       tags: [Payments]
       operationId: showOrderPayment
-      summary: "Read the status of the buyer's payment attempt."
+      summary: "Read the buyer's payment receipt."
       description: 'Requires the buyer who owns the order.'
       responses:
         '200':
@@ -848,16 +850,9 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/Payment'
-              example:
-                data:
-                  id: 72
-                  order_id: 31
-                  provider: simulated
-                  amount_minor: 1999
-                  currency: EUR
-                  status: paid
-                  checkout_url: null
-                  paid_at: '2026-01-01T10:05:00Z'
+              examples:
+                simulated:
+                  $ref: '#/components/examples/SimulatedPaymentReceipt'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
@@ -867,6 +862,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Message'
 components:
+  examples:
+    SimulatedPaymentReceipt:
+      value:
+        data:
+          id: 72
+          order_id: 31
+          provider: simulated
+          amount_minor: 1999
+          currency: EUR
+          status: paid
+          checkout_url: null
+          paid_at: '2026-01-01T10:05:00Z'
   securitySchemes:
     BrowserSession:
       type: apiKey
@@ -880,7 +887,7 @@ components:
       schema:
         type: integer
         minimum: 1
-        maximum: 2147483647
+        maximum: 1000
         default: 1
     PerPage:
       name: per_page
@@ -890,10 +897,19 @@ components:
         minimum: 1
         maximum: 100
         default: 20
-    Search:
+    ProductSearch:
       name: q
       in: query
-      description: 'Literal text search.'
+      description: 'Case-insensitive product name or slug search. Exact and partial matches rank ahead of matches with a single typo.'
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: haeds
+    SellerSearch:
+      name: q
+      in: query
+      description: 'Case-insensitive substring search on seller names and slugs.'
       schema:
         type: string
         minLength: 1
@@ -1142,14 +1158,20 @@ components:
           pattern: '^https?://'
         is_active:
           type: boolean
-        price_minor:
-          description: 'Cheapest sellable offer, included on catalog lists and homepage products.'
-          type: [integer, 'null']
-          minimum: 0
-        currency:
-          description: 'Currency used for the displayed price, included with price_minor.'
-          type: string
-          pattern: '^[A-Z]{3}$'
+    PricedProduct:
+      allOf:
+        - $ref: '#/components/schemas/Product'
+        - type: object
+          required: [price_minor, currency]
+          properties:
+            price_minor:
+              description: 'Cheapest sellable offer in the displayed currency. Null when no offer is available in that currency.'
+              type: [integer, 'null']
+              minimum: 0
+            currency:
+              description: 'Currency used for the displayed price.'
+              type: string
+              pattern: '^[A-Z]{3}$'
     HomepageBlock:
       type: object
       required: [id, slug, title, description, position, products]
@@ -1169,7 +1191,7 @@ components:
         products:
           type: array
           items:
-            $ref: '#/components/schemas/Product'
+            $ref: '#/components/schemas/PricedProduct'
     PublicOffer:
       type: object
       required: [id, price_minor, currency, seller]
@@ -1369,7 +1391,7 @@ components:
           minimum: 1
         provider:
           type: string
-          description: 'New payments use simulated. Historical payment records retain their original provider.'
+          description: 'New payments use simulated. The stripe value identifies a receipt from an existing database that predates simulated payments.'
           enum: [simulated, stripe]
         amount_minor:
           type: integer

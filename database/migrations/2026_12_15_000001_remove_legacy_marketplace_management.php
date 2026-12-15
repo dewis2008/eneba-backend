@@ -15,6 +15,8 @@ return new class extends Migration
         }
 
         if (Schema::hasColumn('refunds', 'stripe_payment_capture_id')) {
+            $this->ensureLegacyReversalColumnsExist();
+
             DB::statement('UPDATE stripe_payment_captures AS captures
                 JOIN refunds ON refunds.stripe_payment_capture_id = captures.id
                 SET captures.reversal_request_key = refunds.request_key,
@@ -65,7 +67,8 @@ return new class extends Migration
             Schema::table('users', fn (Blueprint $table) => $table->dropColumn('is_admin'));
         }
 
-        if (Schema::hasIndex('stripe_payment_captures', 'stripe_captures_id_payment_order_unique')) {
+        if (Schema::hasTable('stripe_payment_captures')
+            && Schema::hasIndex('stripe_payment_captures', 'stripe_captures_id_payment_order_unique')) {
             Schema::table('stripe_payment_captures', fn (Blueprint $table) => $table->dropUnique('stripe_captures_id_payment_order_unique'));
         }
     }
@@ -74,6 +77,19 @@ return new class extends Migration
     {
         if (DB::table('migrations')->where('migration', '2026_12_14_190001_link_unused_capture_refunds')->exists()) {
             throw new RuntimeException('Restore the database backup to roll back the legacy marketplace upgrade.');
+        }
+    }
+
+    private function ensureLegacyReversalColumnsExist(): void
+    {
+        if (! Schema::hasColumn('stripe_payment_captures', 'reversal_request_key')) {
+            Schema::table('stripe_payment_captures', function (Blueprint $table) {
+                $table->string('reversal_request_key', 36)->nullable();
+                $table->string('reversal_refund_id', 191)->nullable();
+                $table->string('reversal_status', 20)->nullable();
+                $table->dateTime('reversal_started_at')->nullable();
+                $table->dateTime('reversal_checked_at')->nullable();
+            });
         }
     }
 };

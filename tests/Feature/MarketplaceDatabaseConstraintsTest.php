@@ -7,6 +7,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class MarketplaceDatabaseConstraintsTest extends TestCase
@@ -14,6 +15,17 @@ class MarketplaceDatabaseConstraintsTest extends TestCase
     use LazilyRefreshDatabase;
 
     private const DATETIME = '2026-01-01 10:00:00';
+
+    public function test_fresh_schema_keeps_the_payment_link_without_retired_provider_and_account_tables(): void
+    {
+        $this->assertTrue(Schema::hasColumn('orders', 'confirmed_payment_id'));
+        $this->assertFalse(Schema::hasColumn('payments', 'checkout_session_id'));
+        $this->assertFalse(Schema::hasColumn('payments', 'provider_recovery_status'));
+        $this->assertFalse(Schema::hasColumn('users', 'email_verified_at'));
+        $this->assertFalse(Schema::hasTable('payment_events'));
+        $this->assertFalse(Schema::hasTable('stripe_payment_captures'));
+        $this->assertFalse(Schema::hasTable('password_reset_tokens'));
+    }
 
     public function test_database_rejects_a_second_cart_for_the_same_user(): void
     {

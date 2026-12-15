@@ -24,26 +24,10 @@ return new class extends Migration
             $table->unique(['provider', 'provider_payment_id']);
             $table->unique(['id', 'order_id']);
         });
-
-        Schema::create('payment_events', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('payment_id')->nullable()->constrained();
-            $table->string('provider', 32);
-            $table->string('provider_event_id', 191);
-            $table->string('event_type', 100);
-            $table->string('status', 9)->default('received');
-            $table->dateTime('processed_at')->nullable();
-            $table->dateTime('created_at');
-            $table->dateTime('updated_at');
-
-            $table->unique(['provider', 'provider_event_id']);
-        });
-
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('payment_events');
         Schema::dropIfExists('payments');
     }
 };

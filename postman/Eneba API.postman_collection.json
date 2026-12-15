@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Eneba Buyer API",
-    "description": "Public homepage and catalog plus a complete simulated purchase for a newly registered buyer. See postman/README.md.",
+    "description": "Run against a locally seeded Eneba API. The collection checks catalog validation and runs a new buyer through simulated payment, receipt retrieval, and digital key delivery.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -147,7 +147,20 @@
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const blocks = pm.response.json().data;",
-                  "pm.test('Homepage includes products in its first block', () => pm.expect(blocks[0].products).to.be.a('array').that.is.not.empty);"
+                  "pm.test('Homepage blocks are ordered by position', () => {",
+                  "  pm.expect(blocks).to.be.an('array').that.is.not.empty;",
+                  "  const positions = blocks.map(block => block.position);",
+                  "  pm.expect(positions).to.eql([...positions].sort((a, b) => a - b));",
+                  "});",
+                  "pm.test('Homepage includes active products with EUR prices', () => {",
+                  "  const products = blocks.flatMap(block => block.products);",
+                  "  pm.expect(products).to.not.be.empty;",
+                  "  products.forEach(product => {",
+                  "    pm.expect(product.is_active).to.be.true;",
+                  "    pm.expect(product.currency).to.eql('EUR');",
+                  "    pm.expect(product).to.have.property('price_minor');",
+                  "  });",
+                  "});"
                 ]
               }
             }
@@ -192,6 +205,30 @@
                   "  pm.expect(prices).to.not.be.empty;",
                   "  pm.expect(prices.every(price => price >= 500 && price <= 2500)).to.be.true;",
                   "  pm.expect(prices).to.eql([...prices].sort((a, b) => a - b));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject an out-of-range page and inverted price bounds",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/products?page=1001&min_price_minor=2500&max_price_minor=500"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Both invalid filters have field errors', () => {",
+                  "  const errors = pm.response.json().errors;",
+                  "  pm.expect(errors.page).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(errors.max_price_minor).to.be.an('array').that.is.not.empty;",
                   "});"
                 ]
               }
@@ -386,7 +423,9 @@
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
-                  "  pm.test('Session belongs to the test buyer', () => pm.expect(pm.response.json().email).to.eql(pm.variables.get('demo_email')));",
+                  "  const account = pm.response.json();",
+                  "  pm.test('Session belongs to the test buyer', () => pm.expect(account.email).to.eql(pm.variables.get('demo_email')));",
+                  "  pm.test('Account omits retired verification metadata', () => pm.expect(account).to.not.have.property('email_verified_at'));",
                   "}"
                 ]
               }
@@ -662,9 +701,11 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const payment = pm.response.json().data;",
                   "pm.test('Simulated payment is paid', () => {",
+                  "  pm.expect(payment.order_id).to.eql(Number(pm.collectionVariables.get('order_id')));",
                   "  pm.expect(payment.provider).to.eql('simulated');",
                   "  pm.expect(payment.status).to.eql('paid');",
                   "  pm.expect(payment.checkout_url).to.be.null;",
+                  "  pm.expect(Number.isFinite(Date.parse(payment.paid_at))).to.be.true;",
                   "});",
                   "pm.collectionVariables.set('payment_id', payment.id);"
                 ]
@@ -706,7 +747,12 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Stored payment is paid', () => pm.expect(pm.response.json().data.status).to.eql('paid'));"
+                  "pm.test('Receipt matches the simulated payment', () => {",
+                  "  const payment = pm.response.json().data;",
+                  "  pm.expect(payment.id).to.eql(Number(pm.collectionVariables.get('payment_id')));",
+                  "  pm.expect(payment.status).to.eql('paid');",
+                  "  pm.expect(payment.checkout_url).to.be.null;",
+                  "});"
                 ]
               }
             }
@@ -730,6 +776,10 @@
                   "  const order = pm.response.json().data.find(record => record.id === Number(pm.collectionVariables.get('order_id')));",
                   "  pm.test('Order is fulfilled', () => pm.expect(order && order.status).to.eql('fulfilled'));",
                   "  const item = order?.seller_orders.flatMap(group => group.items).find(line => line.keys?.length);",
+                  "  pm.test('History lists one assigned key ID', () => {",
+                  "    pm.expect(item?.keys).to.be.an('array').with.lengthOf(1);",
+                  "    pm.expect(item.keys[0].id).to.be.a('number');",
+                  "  });",
                   "  if (item) { pm.collectionVariables.set('order_item_id', item.id); pm.collectionVariables.set('product_key_id', item.keys[0].id); }",
                   "}"
                 ]
