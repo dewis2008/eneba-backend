@@ -8,7 +8,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Keep this migration's filename so existing installations retain their payment link.
         Schema::table('orders', function (Blueprint $table) {
             $table->foreignId('confirmed_payment_id')->nullable();
             $table->index(['confirmed_payment_id', 'id'], 'orders_confirmed_payment_order_idx');

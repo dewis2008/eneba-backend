@@ -63,11 +63,9 @@ Render homepage sections from the API blocks and use their supplied product orde
 
 Route a successful payment directly to order history or the order confirmation screen. The payment POST completes synchronously with a receipt. `GET /api/orders/{order}/payments/{payment}` can retrieve that receipt later. The compatibility field `checkout_url` is always null. A new account can start checkout immediately after registration.
 
-### Upgrading an existing installation
+### Database setup
 
-Back up the database, stop the scheduler, and drain the old queue before switching versions. Run `php artisan migrate` with the existing database, `APP_KEY`, and `PRODUCT_KEY_HMAC_SECRET` so accounts, orders, and delivered keys remain usable. Keep the previous checkout for rolling back migrations from its release.
-
-New databases omit the retired Stripe and account recovery tables and columns. The migration cleanup preserves those tables and columns in existing databases. Historical receipts still expose their original provider. New payments are simulated locally.
+Run the current migration set against an empty database. To reuse a local demo database from an earlier version, run `./vendor/bin/sail artisan migrate:fresh --seed`. This drops every table in the configured database and replaces its contents with demo data.
 
 ### Deployment
 
