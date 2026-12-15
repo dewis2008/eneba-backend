@@ -84,7 +84,3 @@ Sail initializes a separate MySQL database named `testing` on a fresh volume. If
 ```
 
 [CI](.github/workflows/ci.yml) runs migrations, seeders, Pint, and PHPUnit with PHP 8.5, MySQL 8.4, and Redis. The [Postman smoke tests](postman/README.md) exercise the HTTP flow against seeded data.
-
-## Assignment submission
-
-Connect the React storefront to the API, verify the full buyer flow at the public demo URL, and submit the GitHub project links, the public URL, and the full agent conversation in Markdown or as a chat link, as required by the assignment.
