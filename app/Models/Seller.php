@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\SellerStatus;
-use App\Support\CatalogFilters;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,12 +29,5 @@ class Seller extends Model
     protected function active(Builder $query): void
     {
         $query->where('status', SellerStatus::Active);
-    }
-
-    // Use the same literal text search for seller names and slugs //
-    #[Scope]
-    protected function search(Builder $query, string $term): void
-    {
-        CatalogFilters::search($query, $term, 'display_name', 'slug');
     }
 }

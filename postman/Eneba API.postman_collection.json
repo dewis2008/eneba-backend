@@ -133,6 +133,26 @@
           ]
         },
         {
+          "name": "Read catalog filter options",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/product-filter-options"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Filter options are arrays', () => ['platform', 'region', 'edition'].forEach(key => pm.expect(pm.response.json().data[key]).to.be.an('array')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Read ordered homepage blocks",
           "request": {
             "method": "GET",
@@ -279,11 +299,11 @@
           ]
         },
         {
-          "name": "Find competing EUR offers",
+          "name": "Find competing offers",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/products/{{product_slug}}/offers?currency=EUR"
+            "url": "{{base_url}}/api/products/{{product_slug}}/offers"
           },
           "event": [
             {
@@ -295,27 +315,7 @@
                   "if (pm.response.code === 200) {",
                   "  const offers = pm.response.json().data;",
                   "  pm.test('Multiple sellers compete', () => pm.expect(new Set(offers.map(offer => offer.seller.id)).size).to.be.above(1));",
-                  "  pm.test('Offers are ordered by price', () => pm.expect(offers.map(offer => offer.price_minor)).to.eql(offers.map(offer => offer.price_minor).sort((a, b) => a - b)));",
                   "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Require a currency for offer price bounds",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/api/products/{{product_slug}}/offers?min_price_minor=500"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
                 ]
               }
             }
@@ -456,7 +456,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/products/{{product_slug}}/offers?currency=EUR"
+            "url": "{{base_url}}/api/products/{{product_slug}}/offers"
           },
           "event": [
             {

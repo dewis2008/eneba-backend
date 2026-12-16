@@ -223,6 +223,26 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/HomepageBlock'
+  /api/product-filter-options:
+    get:
+      tags: [Catalog]
+      operationId: listCatalogFilterOptions
+      summary: 'List distinct filter values from active products.'
+      security: []
+      responses:
+        '200':
+          description: Available platform, region and edition values.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      platform: {type: array, items: {type: string}}
+                      region: {type: array, items: {type: string}}
+                      edition: {type: array, items: {type: string}}
   /api/products:
     get:
       tags: [Catalog]
@@ -252,6 +272,36 @@ paths:
             type: string
             minLength: 1
             maxLength: 100
+        - name: platforms[]
+          in: query
+          description: 'Match any selected platform; repeat the parameter for multiple values.'
+          schema:
+            type: array
+            items:
+              type: string
+              maxLength: 50
+          style: form
+          explode: true
+        - name: regions[]
+          in: query
+          description: 'Match any selected region; repeat the parameter for multiple values.'
+          schema:
+            type: array
+            items:
+              type: string
+              maxLength: 50
+          style: form
+          explode: true
+        - name: editions[]
+          in: query
+          description: 'Match any selected edition; repeat the parameter for multiple values.'
+          schema:
+            type: array
+            items:
+              type: string
+              maxLength: 100
+          style: form
+          explode: true
         - name: sort
           in: query
           schema:
@@ -337,39 +387,11 @@ paths:
       tags: [Catalog]
       operationId: listCatalogOffers
       summary: 'Browse sellable offers for a product.'
-      description: 'Search matches seller names and slugs. Sellable offers require an active offer, seller, and product plus available stock.'
+      description: 'Sellable offers require an active offer, seller, and product plus available stock.'
       security: []
       parameters:
-        - $ref: '#/components/parameters/SellerSearch'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
-        - name: seller
-          in: query
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 180
-        - name: currency
-          in: query
-          description: 'Required when either price bound is supplied.'
-          schema:
-            type: string
-            pattern: '^[A-Z]{3}$'
-            examples:
-              - EUR
-        - name: min_price_minor
-          in: query
-          schema:
-            type: integer
-            minimum: 0
-            format: int64
-        - name: max_price_minor
-          in: query
-          description: 'At least min_price_minor, when supplied.'
-          schema:
-            type: integer
-            minimum: 0
-            format: int64
       responses:
         '200':
           description: 'Paginated offers ordered by currency, price, and ID.'
@@ -906,14 +928,6 @@ components:
         minLength: 1
         maxLength: 255
       example: haeds
-    SellerSearch:
-      name: q
-      in: query
-      description: 'Case-insensitive substring search on seller names and slugs.'
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 255
     Csrf:
       name: X-XSRF-TOKEN
       in: header
