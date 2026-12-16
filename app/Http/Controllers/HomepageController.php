@@ -15,11 +15,17 @@ class HomepageController
         $products = Product::query()->active()->withCatalogPrice('EUR')
             ->whereIn('products.slug', $blocks->pluck('product_slugs')->collapse()->unique()->values())
             ->get()->keyBy('slug');
+        $underTen = $blocks->contains('slug', 'under-ten')
+            ? Product::query()->active()->withCatalogPrice('EUR')
+                ->where('catalog_prices.price_minor', '<', 1000)
+                ->orderBy('catalog_prices.price_minor')->orderBy('products.id')->get()
+            : collect();
 
         return response()->json(['data' => $blocks->map(fn (HomepageBlock $block) => [
             ...$block->only(['id', 'slug', 'title', 'description', 'position']),
-            'products' => ProductResource::collection(collect($block->product_slugs)
-                ->map(fn (string $slug) => $products->get($slug))->filter()->values()),
+            'products' => ProductResource::collection($block->slug === 'under-ten'
+                ? $underTen
+                : collect($block->product_slugs)->map(fn (string $slug) => $products->get($slug))->filter()->values()),
         ])]);
     }
 }

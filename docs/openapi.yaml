@@ -615,6 +615,7 @@ paths:
                   items:
                     - cart_item_id: 13
                       offer_id: 42
+                      product_name: Example Game
                       quantity: 1
                       unit_price_minor: 1999
                       available_stock: 4
@@ -1249,7 +1250,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, offer_id, quantity, unit_price_minor, currency]
+            required: [id, offer_id, product_name, product_image_url, seller_name, quantity, unit_price_minor, currency]
             properties:
               id:
                 type: integer
@@ -1257,6 +1258,12 @@ components:
               offer_id:
                 type: integer
                 minimum: 1
+              product_name:
+                type: string
+              product_image_url:
+                type: [string, 'null']
+              seller_name:
+                type: string
               quantity:
                 type: integer
                 minimum: 1
@@ -1292,7 +1299,7 @@ components:
           type: array
           items:
             type: object
-            required: [cart_item_id, offer_id, quantity, unit_price_minor, available_stock]
+            required: [cart_item_id, offer_id, product_name, quantity, unit_price_minor, available_stock]
             properties:
               cart_item_id:
                 type: integer
@@ -1300,6 +1307,8 @@ components:
               offer_id:
                 type: integer
                 minimum: 1
+              product_name:
+                type: string
               quantity:
                 type: integer
                 minimum: 1
@@ -1323,6 +1332,9 @@ components:
           minimum: 1
         product_name:
           type: string
+        product_image_url:
+          type: [string, 'null']
+          description: Current product image, when available.
         platform:
           type: string
         region:

@@ -25,6 +25,7 @@ class CheckoutOrderResource extends JsonResource
                 ...$group->only(['id', 'seller_id', 'seller_name']),
                 'items' => $group->items->sortBy('id')->values()->map(fn (OrderItem $item) => [
                     ...$item->only(['id', 'offer_id', 'product_name', 'platform', 'region', 'edition', 'quantity', 'unit_price_minor']),
+                    ...($item->relationLoaded('offer') ? ['product_image_url' => $item->offer?->product?->image_url] : []),
                     ...($this->status === OrderStatus::Fulfilled && $item->relationLoaded('keys') ? [
                         'keys' => $item->keys->map(fn (ProductKey $key) => [
                             'id' => $key->id,

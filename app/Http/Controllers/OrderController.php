@@ -17,7 +17,7 @@ class OrderController
     {
         // Only load sold key metadata for orders belonging to the signed-in buyer //
         $orders = Order::where('user_id', $request->user()->id)
-            ->with(['sellerOrders.items.keys' => fn ($keys) => $keys
+            ->with(['sellerOrders.items.offer.product', 'sellerOrders.items.keys' => fn ($keys) => $keys
                 ->where('status', ProductKeyStatus::Sold)
                 ->select('id', 'order_item_id', 'revealed_at')
                 ->orderBy('id')])

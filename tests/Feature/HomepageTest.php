@@ -35,4 +35,32 @@ class HomepageTest extends TestCase
             ->assertJsonPath('data.0.products.1.price_minor', 2499)
             ->assertJsonPath('data.1.slug', 'deals');
     }
+
+    public function test_under_ten_block_shows_all_active_products_with_sellable_eur_offers_below_ten_euros(): void
+    {
+        $seller = $this->createSeller('seller');
+        $cheap = $this->createProduct('cheap');
+        $boundary = $this->createProduct('boundary');
+        $unavailable = $this->createProduct('unavailable');
+        $foreign = $this->createProduct('foreign');
+        $hidden = $this->createProduct('hidden', ['is_active' => false]);
+        $this->addKey($this->createOffer($cheap, $seller, ['price_minor' => 999]));
+        $this->addKey($this->createOffer($boundary, $seller, ['price_minor' => 1000]));
+        $this->createOffer($unavailable, $seller, ['price_minor' => 100]);
+        $this->addKey($this->createOffer($foreign, $seller, ['price_minor' => 100, 'currency' => 'USD']));
+        $this->addKey($this->createOffer($hidden, $seller, ['price_minor' => 100]));
+
+        DB::table('homepage_blocks')->insert([
+            'slug' => 'under-ten', 'title' => 'Games under €10', 'description' => 'Deals',
+            'position' => 1, 'product_slugs' => '["boundary"]',
+        ]);
+
+        $this->getJson('/api/homepage')->assertOk()
+            ->assertJsonCount(1, 'data.0.products')
+            ->assertJsonPath('data.0.products.0.slug', 'cheap')
+            ->assertJsonPath('data.0.products.0.price_minor', 999);
+
+        DB::table('offers')->where('product_id', $cheap)->update(['price_minor' => 1000]);
+        $this->getJson('/api/homepage')->assertOk()->assertJsonCount(0, 'data.0.products');
+    }
 }

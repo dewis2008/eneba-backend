@@ -27,7 +27,11 @@ class CheckoutTest extends TestCase
         $this->actingAs($buyer, 'web')->getJson('/api/cart')->assertOk()->assertJsonPath('data.items', []);
 
         $item = $this->postJson('/api/cart/items', ['offer_id' => $offer, 'quantity' => 1])
-            ->assertOk()->json('data.items.0.id');
+            ->assertOk()
+            ->assertJsonPath('data.items.0.product_name', DB::table('products')->where('slug', 'game')->value('name'))
+            ->assertJsonPath('data.items.0.seller_name', DB::table('sellers')->where('slug', 'shop')->value('display_name'))
+            ->assertJsonStructure(['data' => ['items' => [['product_image_url']]]])
+            ->json('data.items.0.id');
         $this->postJson('/api/cart/items', ['offer_id' => $offer, 'quantity' => 2])
             ->assertOk()->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.quantity', 2);
         $this->patchJson("/api/cart/items/{$item}", ['quantity' => 1])
@@ -42,6 +46,20 @@ class CheckoutTest extends TestCase
         $this->actingAs($buyer, 'web');
         $this->deleteJson("/api/cart/items/{$item}")->assertNoContent();
         $this->assertDatabaseCount('cart_items', 0);
+    }
+
+    public function test_quote_includes_the_product_name_and_can_be_used_to_create_an_order(): void
+    {
+        $product = $this->createProduct('named-game', ['name' => 'Named Game']);
+        $offer = $this->createOffer($product, $this->createSeller('named-shop'));
+        $this->addKey($offer);
+        $this->actingAs(User::factory()->create(), 'web');
+        $this->postJson('/api/cart/items', ['offer_id' => $offer, 'quantity' => 1])->assertOk();
+
+        $token = $this->postJson('/api/checkout/quote')->assertOk()
+            ->assertJsonPath('data.items.0.product_name', 'Named Game')->json('data.quote_token');
+        $this->postJson('/api/orders', ['quote_token' => $token], ['Idempotency-Key' => 'named-game'])
+            ->assertCreated();
     }
 
     #[TestWith(['price'])]

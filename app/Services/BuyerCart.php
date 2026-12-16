@@ -17,7 +17,7 @@ class BuyerCart
         // Return an empty cart for new buyers without creating a row on read //
         $cart = Cart::where('user_id', $user->id)->first() ?? new Cart;
 
-        return $cart->load('items.offer');
+        return $cart->load(['items.offer.product', 'items.offer.seller']);
     }
 
     public function put(User $user, int $offerId, int $quantity): Cart
