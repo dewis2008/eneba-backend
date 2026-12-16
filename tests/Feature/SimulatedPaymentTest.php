@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -21,7 +22,7 @@ class SimulatedPaymentTest extends TestCase
         $offer = $this->createOffer($this->createProduct('game'), $seller);
         $order = $this->createOrderHistory($offer, $seller, $buyer)['order'];
         DB::table('orders')->where('id', $order)->update([
-            'status' => Order::PENDING,
+            'status' => OrderStatus::Pending->value,
             'expires_at' => now()->addMinutes(15),
         ]);
         $path = "/api/orders/{$order}/payments";
@@ -30,7 +31,7 @@ class SimulatedPaymentTest extends TestCase
         $this->actingAs(User::factory()->create())->postJson($path)->assertNotFound();
         $this->actingAs($buyer)->postJson($path)->assertConflict();
         $this->assertDatabaseCount('payments', 0);
-        $this->assertDatabaseHas('orders', ['id' => $order, 'status' => Order::PENDING, 'confirmed_payment_id' => null]);
+        $this->assertDatabaseHas('orders', ['id' => $order, 'status' => OrderStatus::Pending->value, 'confirmed_payment_id' => null]);
 
         DB::table('orders')->where('id', $order)->update(['expires_at' => now()->subMinute()]);
         $this->postJson($path)->assertConflict()->assertJsonPath('message', 'This order no longer accepts payment.');

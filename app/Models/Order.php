@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
 use App\Policies\BuyerResourcePolicy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -16,22 +17,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Hidden(['idempotency_key_hash', 'checkout_request_hash'])]
 class Order extends Model
 {
-    public const PENDING = 'pending';
-
-    public const EXPIRED = 'expired';
-
-    public const CONFIRMED = 'confirmed';
-
-    public const FULFILLED = 'fulfilled';
-
     protected function casts(): array
     {
-        return ['expires_at' => 'immutable_datetime', 'fulfilled_at' => 'immutable_datetime'];
+        return ['status' => OrderStatus::class, 'expires_at' => 'immutable_datetime', 'fulfilled_at' => 'immutable_datetime'];
     }
 
     public function canAcceptPayment(): bool
     {
-        return $this->status === self::PENDING && $this->expires_at->isFuture();
+        return $this->status === OrderStatus::Pending && $this->expires_at->isFuture();
     }
 
     public function payments(): HasMany

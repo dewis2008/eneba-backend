@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\OrderStatus;
 use App\Enums\ProductKeyStatus;
 use App\Models\Order;
 use App\Models\ProductKey;
@@ -23,14 +24,14 @@ class ReleaseExpiredReservations implements ShouldBeUnique, ShouldQueue
         // Use the same expiration cutoff for every batch //
         $cutoff = now();
 
-        Order::where('status', Order::PENDING)->where('expires_at', '<=', $cutoff)
+        Order::where('status', OrderStatus::Pending)->where('expires_at', '<=', $cutoff)
             ->select('id')->chunkById(100, function ($orders) use ($cutoff): void {
                 foreach ($orders as $candidate) {
                     DB::transaction(function () use ($candidate, $cutoff): void {
                         $order = Order::lockForUpdate()->find($candidate->id);
 
                         // Recheck eligibility after locking because the order may have changed //
-                        if ($order === null || $order->status !== Order::PENDING || $order->expires_at->isAfter($cutoff)) {
+                        if ($order === null || $order->status !== OrderStatus::Pending || $order->expires_at->isAfter($cutoff)) {
                             return;
                         }
 
@@ -43,7 +44,7 @@ class ReleaseExpiredReservations implements ShouldBeUnique, ShouldQueue
                                 'reserved_until' => null,
                             ]);
 
-                        $order->update(['status' => Order::EXPIRED]);
+                        $order->update(['status' => OrderStatus::Expired]);
                     }, attempts: 3);
                 }
             });

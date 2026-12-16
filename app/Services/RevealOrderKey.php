@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\ProductKeyStatus;
 use App\Models\Order;
 use Illuminate\Support\Facades\Crypt;
@@ -18,7 +19,7 @@ class RevealOrderKey
             $key = $item->keys()->lockForUpdate()->findOrFail($keyId);
 
             abort_unless(
-                $order->status === Order::FULFILLED && $key->status === ProductKeyStatus::Sold,
+                $order->status === OrderStatus::Fulfilled && $key->status === ProductKeyStatus::Sold,
                 409,
                 'This key is not ready to reveal.',
             );
