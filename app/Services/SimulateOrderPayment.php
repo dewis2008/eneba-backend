@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\Payment;
@@ -20,11 +21,11 @@ class SimulateOrderPayment
                 // Serialize payment attempts with each other and with reservation expiry.
                 $order = Order::lockForUpdate()->findOrFail($orderId);
 
-                if (in_array($order->status, [Order::CONFIRMED, Order::FULFILLED], true)) {
+                if (in_array($order->status, [OrderStatus::Confirmed, OrderStatus::Fulfilled], true)) {
                     $payment = $order->payments()->whereKey($order->confirmed_payment_id)->first();
                     abort_unless($payment?->status === PaymentStatus::Paid, 409, 'This order has no confirmed payment.');
 
-                    if ($order->status === Order::CONFIRMED) {
+                    if ($order->status === OrderStatus::Confirmed) {
                         $this->fulfillment->handle($order->id);
                     }
 
@@ -42,7 +43,7 @@ class SimulateOrderPayment
                     'paid_at' => now(),
                 ]);
 
-                $order->update(['status' => Order::CONFIRMED, 'confirmed_payment_id' => $payment->id]);
+                $order->update(['status' => OrderStatus::Confirmed, 'confirmed_payment_id' => $payment->id]);
                 $this->fulfillment->handle($order->id);
 
                 return $payment;

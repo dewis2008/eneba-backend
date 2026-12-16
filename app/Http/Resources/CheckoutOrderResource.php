@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ProductKey;
@@ -16,14 +17,15 @@ class CheckoutOrderResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            ...$this->only(['id', 'status', 'currency', 'total_minor']),
+            ...$this->only(['id', 'currency', 'total_minor']),
+            'status' => $this->status->value,
             'fulfilled_at' => $this->fulfilled_at?->toISOString(),
             'expires_at' => $this->expires_at->toISOString(),
             'seller_orders' => $this->sellerOrders->sortBy('id')->values()->map(fn (SellerOrder $group) => [
                 ...$group->only(['id', 'seller_id', 'seller_name']),
                 'items' => $group->items->sortBy('id')->values()->map(fn (OrderItem $item) => [
                     ...$item->only(['id', 'offer_id', 'product_name', 'platform', 'region', 'edition', 'quantity', 'unit_price_minor']),
-                    ...($this->status === Order::FULFILLED && $item->relationLoaded('keys') ? [
+                    ...($this->status === OrderStatus::Fulfilled && $item->relationLoaded('keys') ? [
                         'keys' => $item->keys->map(fn (ProductKey $key) => [
                             'id' => $key->id,
                             'revealed_at' => $key->revealed_at?->toISOString(),

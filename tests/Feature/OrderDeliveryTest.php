@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Order;
+use App\Enums\OrderStatus;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -82,12 +82,12 @@ class OrderDeliveryTest extends TestCase
         $this->postJson($this->revealUrl($first['order'], $first['item'], $second['key']))->assertNotFound();
 
         $url = $this->revealUrl($first['order'], $first['item'], $first['key']);
-        DB::table('orders')->where('id', $first['order'])->update(['status' => Order::CONFIRMED]);
+        DB::table('orders')->where('id', $first['order'])->update(['status' => OrderStatus::Confirmed->value]);
         $this->postJson($url)->assertConflict();
         $this->getJson('/api/orders?page=2&per_page=1')->assertOk()
             ->assertJsonMissingPath('data.0.seller_orders.0.items.0.keys');
 
-        DB::table('orders')->where('id', $first['order'])->update(['status' => Order::FULFILLED]);
+        DB::table('orders')->where('id', $first['order'])->update(['status' => OrderStatus::Fulfilled->value]);
         DB::table('product_keys')->where('id', $first['key'])->update(['status' => 'reserved']);
         $this->postJson($url)->assertConflict();
 

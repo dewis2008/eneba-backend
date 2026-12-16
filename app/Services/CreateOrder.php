@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\ProductKeyStatus;
 use App\Models\CartItem;
 use App\Models\Offer;
@@ -39,7 +40,7 @@ class CreateOrder
 
             $order = Order::create([
                 'user_id' => $user->id,
-                'status' => Order::PENDING,
+                'status' => OrderStatus::Pending,
                 'currency' => $current['currency'],
                 'total_minor' => $current['total_minor'],
                 'expires_at' => now()->addMinutes(config('checkout.reservation_minutes'))->startOfSecond(),

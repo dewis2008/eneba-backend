@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ProductKeyStatus;
 use App\Models\Order;
@@ -17,13 +18,13 @@ class FulfillOrder
         DB::transaction(function () use ($orderId): void {
             $order = Order::lockForUpdate()->findOrFail($orderId);
 
-            if ($order->status === Order::FULFILLED) {
+            if ($order->status === OrderStatus::Fulfilled) {
                 return;
             }
 
             $payment = $order->payments()->whereKey($order->confirmed_payment_id)->lockForUpdate()->first();
 
-            if ($order->status !== Order::CONFIRMED || $payment?->status !== PaymentStatus::Paid || $payment->paid_at === null) {
+            if ($order->status !== OrderStatus::Confirmed || $payment?->status !== PaymentStatus::Paid || $payment->paid_at === null) {
                 throw new DomainException('Only an order with a confirmed payment can be fulfilled.');
             }
 
@@ -48,7 +49,7 @@ class FulfillOrder
                 'reserved_until' => null,
             ]);
 
-            $order->update(['status' => Order::FULFILLED, 'fulfilled_at' => now()]);
+            $order->update(['status' => OrderStatus::Fulfilled, 'fulfilled_at' => now()]);
         }, attempts: 5);
     }
 }
