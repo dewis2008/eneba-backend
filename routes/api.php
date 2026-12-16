@@ -25,6 +25,7 @@ Route::prefix('api')->group(function () {
     Route::middleware('api')->group(function () {
         Route::get('/homepage', HomepageController::class);
         Route::get('/products', [CatalogController::class, 'index']);
+        Route::get('/product-filter-options', [CatalogController::class, 'filterOptions']);
         Route::get('/products/{slug}', [CatalogController::class, 'show']);
         Route::get('/products/{slug}/offers', [CatalogController::class, 'offers']);
     });

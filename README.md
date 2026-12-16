@@ -45,7 +45,7 @@ The [OpenAPI specification](docs/openapi.yaml) lists routes, response shapes, an
 - `GET /api/homepage` returns the configured blocks in display order. Each block contains its `slug`, `title`, `description`, `position`, and active `products` in the configured order. Homepage prices use EUR.
 - `GET /api/products` accepts `platform`, `region`, `edition`, and `q`. Search matches names and slugs case-insensitively. Exact and partial results precede one-edit typos, including missing letters and adjacent swaps. The selected sort then applies within each group. Without a search term, the default is alphabetical.
 - Set `sort` to `name_asc`, `name_desc`, `price_asc`, or `price_desc`. `price_minor` is the cheapest sellable offer in `currency` (defaults to EUR). `min_price_minor` and `max_price_minor` are inclusive and apply before pagination. Products without a sellable offer in that currency show a null price, sort last for price sorts, and are excluded by price bounds.
-- `GET /api/products/{slug}/offers` lists sellable offers from competing sellers. Offer-level price bounds require an explicit currency.
+- `GET /api/products/{slug}/offers` lists sellable offers from competing sellers.
 - Catalog, offer, and order lists accept `page` from 1 to 1000 and `per_page` from 1 to 100. The default page size is 20.
 - Registration and sign-in start sessions with immediate access to the cart, checkout, and order history. Fetch `GET /sanctum/csrf-cookie` first. Send cookies and the URL-decoded `XSRF-TOKEN` in `X-XSRF-TOKEN` on writes. Use the same hostname locally for the API and frontend.
 

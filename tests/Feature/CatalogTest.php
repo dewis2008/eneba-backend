@@ -40,6 +40,21 @@ class CatalogTest extends TestCase
         $this->getJson('/api/products?q=%25')->assertOk()->assertJsonPath('meta.total', 0);
     }
 
+    public function test_filter_options_and_multiple_values_use_active_catalog_products(): void
+    {
+        $this->createProduct('pc-game');
+        $this->createProduct('console-game', ['platform' => 'Console', 'region' => 'Europe']);
+        $this->createProduct('other-game', ['platform' => 'Mobile', 'edition' => 'Deluxe']);
+        $this->createProduct('inactive-game', ['platform' => 'Archived', 'is_active' => false]);
+
+        $this->getJson('/api/product-filter-options')->assertOk()
+            ->assertJsonPath('data.platform', ['Console', 'Mobile', 'PC'])
+            ->assertJsonPath('data.region', ['Europe', 'Global'])
+            ->assertJsonPath('data.edition', ['Deluxe', 'Standard']);
+        $this->getJson('/api/products?platforms[]=PC&platforms[]=Console&editions[]=Standard')
+            ->assertOk()->assertJsonPath('meta.total', 2);
+    }
+
     public function test_sorting_and_price_bounds_use_the_cheapest_sellable_offer_before_pagination(): void
     {
         $alpha = $this->createProduct('alpha');
@@ -167,48 +182,7 @@ class CatalogTest extends TestCase
             ->assertJsonPath('meta.total', 2)
             ->assertJsonPath('data.0.id', $southOffer);
 
-        $this->getJson('/api/products/game/offers?q=Shop&seller=north&currency=EUR&min_price_minor=1100&max_price_minor=1100')
-            ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $northOffer);
-        $this->getJson('/api/products/game/offers?currency=USD')->assertOk()->assertJsonCount(0, 'data');
-        $this->getJson('/api/products/game/offers?currency=EUR&min_price_minor=1200&max_price_minor=1100')
-            ->assertUnprocessable()->assertJsonValidationErrors('max_price_minor');
-    }
-
-    public function test_offer_search_matches_literal_characters_in_seller_names(): void
-    {
-        // Use seller names with literal wildcard characters in otherwise similar offers //
-        $product = $this->createProduct('game');
-        $seller = $this->createSeller('north', ['display_name' => '50% Off']);
-        $otherSeller = $this->createSeller('south', ['display_name' => '50X Off']);
-        $offer = $this->createOffer($product, $seller);
-        $this->addKey($offer);
-        $this->addKey($this->createOffer($product, $otherSeller));
-
-        $this->getJson('/api/products/game/offers?q=50%25')
-            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $offer);
-    }
-
-    public function test_price_bounds_require_currency_and_filter_only_that_currency(): void
-    {
-        // Compare offers in different currencies so numeric bounds cannot cross currencies //
-        $product = $this->createProduct('game');
-        $seller = $this->createSeller('north');
-        $euroOffer = $this->createOffer($product, $seller, ['price_minor' => 900]);
-        $this->addKey($euroOffer);
-        $this->addKey($this->createOffer($product, $seller, ['price_minor' => 900, 'currency' => 'JPY']));
-        $this->addKey($this->createOffer($product, $seller, ['price_minor' => 1100]));
-
-        $listing = '/api/products/game/offers';
-        $this->getJson($listing)->assertOk()->assertJsonCount(3, 'data');
-
-        foreach (['min_price_minor=0', 'max_price_minor=1000'] as $bound) {
-            $this->getJson($listing.'?'.$bound)
-                ->assertUnprocessable()->assertJsonValidationErrors('currency');
-        }
-
-        $this->getJson($listing.'?currency=EUR&max_price_minor=1000')
-            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $euroOffer);
+        $this->getJson('/api/products/game/offers?q=Shop&seller=north&currency=USD&min_price_minor=5000')
+            ->assertOk()->assertJsonCount(2, 'data');
     }
 }

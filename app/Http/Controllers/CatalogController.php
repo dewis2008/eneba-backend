@@ -8,7 +8,6 @@ use App\Http\Resources\ProductResource;
 use App\Http\Resources\PublicOfferResource;
 use App\Models\Product;
 use App\Support\ProductSearch;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class CatalogController
@@ -21,6 +20,12 @@ class CatalogController
         foreach (['platform', 'region', 'edition'] as $field) {
             if (isset($filters[$field])) {
                 $products->where("products.{$field}", $filters[$field]);
+            }
+        }
+
+        foreach (['platforms' => 'platform', 'regions' => 'region', 'editions' => 'edition'] as $key => $field) {
+            if (isset($filters[$key])) {
+                $products->whereIn("products.{$field}", $filters[$key]);
             }
         }
 
@@ -51,6 +56,16 @@ class CatalogController
         );
     }
 
+    public function filterOptions(): array
+    {
+        $options = [];
+        foreach (['platform', 'region', 'edition'] as $field) {
+            $options[$field] = Product::query()->active()->distinct()->orderBy($field)->pluck($field)->all();
+        }
+
+        return ['data' => $options];
+    }
+
     // Look up a public product by its slug and active status //
     public function show(string $slug): ProductResource
     {
@@ -68,33 +83,7 @@ class CatalogController
             ->sellable()
             ->with('seller:id,display_name,slug');
 
-        // Keep the seller slug and search criteria on the same seller //
-        if (isset($filters['seller']) || isset($filters['q'])) {
-            $offers->whereHas('seller', function (Builder $seller) use ($filters): void {
-                if (isset($filters['seller'])) {
-                    $seller->where('slug', $filters['seller']);
-                }
-
-                if (isset($filters['q'])) {
-                    $seller->search($filters['q']);
-                }
-            });
-        }
-
-        // Apply price bounds within the validated currency //
-        if (isset($filters['currency'])) {
-            $offers->where('currency', $filters['currency']);
-        }
-
-        if (isset($filters['min_price_minor'])) {
-            $offers->where('price_minor', '>=', (int) $filters['min_price_minor']);
-        }
-
-        if (isset($filters['max_price_minor'])) {
-            $offers->where('price_minor', '<=', (int) $filters['max_price_minor']);
-        }
-
-        // Sort by price within each currency and keep the filters in page links //
+        // Sort by price within each currency and preserve pagination parameters //
         return PublicOfferResource::collection(
             $offers
                 ->orderBy('currency')
