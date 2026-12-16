@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // Keep product and pricing details as they were at checkout //
@@ -13,6 +14,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class OrderItem extends Model
 {
+    public function offer(): BelongsTo
+    {
+        return $this->belongsTo(Offer::class);
+    }
+
     public function keys(): HasMany
     {
         return $this->hasMany(ProductKey::class);

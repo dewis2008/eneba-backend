@@ -29,7 +29,7 @@ curl -fsS -H 'Accept: application/json' http://localhost:8000/up
 curl -fsS -H 'Accept: application/json' http://localhost:8000/api/homepage
 ```
 
-The seeders create eight games, three independent sellers, three competing EUR offers per game, encrypted demo stock, and three homepage content blocks. The demo keys cannot be redeemed. Rerunning the seeders keeps existing key assignments intact.
+The seeders create 50 games, three independent sellers, three competing EUR offers per game, encrypted demo stock, and three homepage content blocks. The demo keys cannot be redeemed. Rerunning the seeders keeps existing key assignments intact.
 
 Run the scheduler to return expired reservations to stock. The default database queue also needs a worker for the scheduled expiry job.
 

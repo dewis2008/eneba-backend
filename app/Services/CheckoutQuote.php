@@ -18,12 +18,16 @@ class CheckoutQuote
 {
     public function issue(User $user): array
     {
-        ['snapshot' => $snapshot] = $this->capture($user);
+        ['snapshot' => $snapshot, 'offers' => $offers] = $this->capture($user);
         $expiresAt = now()->addMinutes(config('checkout.quote_minutes'));
 
         // Bind the snapshot to its buyer, checkout purpose, and expiration in the encrypted token //
         return [
             ...$snapshot,
+            'items' => array_map(fn (array $line) => [
+                ...$line,
+                'product_name' => $offers->get($line['offer_id'])->product->name,
+            ], $snapshot['items']),
             'expires_at' => $expiresAt->toISOString(),
             'quote_token' => Crypt::encryptString(json_encode([
                 'purpose' => 'checkout.quote',

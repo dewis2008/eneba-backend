@@ -24,6 +24,7 @@ class OrderDeliveryTest extends TestCase
         $own = $this->deliveredOrder($buyer, $seller, 'own-game');
         $newest = $this->deliveredOrder($buyer, $otherSeller, 'newest-game');
         $other = $this->deliveredOrder(User::factory()->create(), $otherSeller, 'foreign-game');
+        DB::table('products')->where('slug', 'newest-game')->update(['image_url' => 'https://example.com/cover.jpg']);
 
         $this->getJson('/api/orders')->assertUnauthorized();
 
@@ -31,6 +32,7 @@ class OrderDeliveryTest extends TestCase
         $history = $this->getJson('/api/orders?per_page=1')
             ->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $newest['order'])
+            ->assertJsonPath('data.0.seller_orders.0.items.0.product_image_url', 'https://example.com/cover.jpg')
             ->assertJsonPath('data.0.seller_orders.0.items.0.keys.0.id', $newest['key'])
             ->assertJsonPath('meta.total', 2)
             ->assertJsonMissingPath('data.0.seller_orders.0.items.0.keys.0.key')
